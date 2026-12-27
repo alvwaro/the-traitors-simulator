@@ -4,16 +4,46 @@
   gap: var(--gap);
 }
 
-.layout {
+/* Preparação da temporada: as caixas numa coluna só, todas com a mesma largura. */
+.setup {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: var(--gap);
-  align-items: start;
 }
 
-.stack {
+/* As opções da simulação: duas por linha quando há espaço; a que sobra ocupa a linha inteira. */
+.options {
   display: grid;
-  gap: var(--gap);
+  gap: 1rem;
+}
+
+@media (min-width: 800px) {
+  .options {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .options > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+.searchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.searchRow input {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.toggleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .formStack {
@@ -43,10 +73,6 @@
   font-size: 1.05rem;
 }
 
-.relationships {
-  margin-top: var(--gap);
-}
-
 .tabs {
   display: flex;
   margin-bottom: 1.1rem;
@@ -74,10 +100,4 @@
   gap: 0.6rem;
   flex-wrap: wrap;
   align-items: center;
-}
-
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
 }

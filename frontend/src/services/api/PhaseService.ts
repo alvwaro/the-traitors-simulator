@@ -24,9 +24,20 @@ export interface MissionInput {
   hiddenShieldPlayerIds?: string[];
 }
 
+/** Um dos Baús do Acaso já aberto: o número (a cor), quem ficou com ele e se estava vazio. */
+export interface ChestDraft {
+  chest: number;
+  playerId: string;
+  empty: boolean;
+}
+
 export interface RoundTableInput {
   banishedPlayerId: string;
   votes?: VoteDraft[];
+  /** O empate persistiu e os Baús do Acaso decidiram: o banido é quem abriu o vazio. */
+  chests?: ChestDraft[];
+  /** False: o banido sai sem revelar se era Traidor(a) ou Fiel (o papel só aparece no fim do jogo). */
+  revealRole?: boolean;
   notes?: string | null;
 }
 
@@ -40,6 +51,9 @@ export interface EndgameRoundTableInput {
   endgameVotes: { voterId: string; choice: EndgameChoice }[];
   banishedPlayerId?: string | null;
   votes?: VoteDraft[];
+  chests?: ChestDraft[];
+  /** False: o banido sai sem revelar o papel. */
+  revealRole?: boolean;
   notes?: string | null;
 }
 

@@ -14,10 +14,10 @@ import type {
   SeasonStatus,
   SimulationEventKind,
 } from './enums';
-import type { BehaviorEffects, CharacterStats, MissionPool, PublicationArea, PublicationCountry, PublicationKind, UserRole } from '@traitors/shared';
+import type { BehaviorEffects, CharacterStats, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
 
 // Tipos que o backend define igual (kernel compartilhado).
-export type { BehaviorEffects, CharacterStats, MissionPool, PublicationArea, PublicationCountry, PublicationKind, UserRole } from '@traitors/shared';
+export type { BehaviorEffects, CharacterStats, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
 
 // Formatos devolvidos pela API (datas chegam como string ISO).
 
@@ -118,9 +118,9 @@ export interface PublishedSeason {
   chaos: number;
   /** A temporada do programa que ela reproduz. */
   missionPool: MissionPool;
+  /** As missões e as dinâmicas dela. */
+  plan: SeasonPlan;
   interactionLimit: number;
-  withdrawals: boolean;
-  hiddenShieldChance: number;
   currency: string;
   initialPrizePot: number;
   maxPrizePot: number | null;
@@ -168,17 +168,18 @@ export interface Season {
   mode: SeasonMode;
   /** Loucura, de 0 a 100. */
   chaos: number;
+  /** A temporada do programa que serve de base para o roteiro. */
   missionPool: MissionPool;
+  /** O roteiro: as missões, uma a uma, e as dinâmicas (poderes, reviravoltas e acontecimentos). */
+  plan: SeasonPlan;
   /** Modo Jogador: conversas por momento. */
   interactionLimit: number;
-  /** A simulação pode tirar alguém do castelo por motivos pessoais. */
-  withdrawals: boolean;
-  /** Chance (0 a 100) de os escudos de uma missão ficarem misteriosos na simulação. */
-  hiddenShieldChance?: number;
   /** Modo Jogador: os acontecimentos de cada momento aparecem um de cada vez. */
   drama?: boolean;
   /** Falas da biblioteca de frases na narrativa (desligado: foco nas eliminações). */
   showPhrases?: boolean;
+  /** O banco de personagens: quem pode entrar no meio do jogo (Convidado Surpresa). */
+  reserveIds?: string[];
   status: SeasonStatus;
   currentDay: number | null;
   currentPhase: GamePhase | null;
@@ -234,15 +235,26 @@ export interface GameState {
   activePlayers: Player[];
   eliminatedPlayers: Player[];
   winners: Winner[];
+  /** O que hoje toma o lugar desta fase: o jantar do veneno ou o Círculo de Fogo. */
+  special?: 'DINNER' | 'FIRE_CIRCLE' | null;
+  /** Temporadas simuladas: o momento do dia (cada um é uma tela). */
+  moment?: DayMoment | null;
   /** Modo Jogador: a situação do usuário. */
   player: PlayerView | null;
   /** Temporada manual: há um registro para desfazer (ou uma fase anterior para onde voltar). */
   canGoBack: boolean;
 }
 
-export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE';
+export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON';
 
-/** Missão interativa parada numa escolha do jogador. */
+/** Um cômodo aberto na escolha do jogador; com as dicas, quantos estão lá e uma voz que dá para reconhecer. */
+export interface RoomChoice {
+  id: RoomId;
+  count: number | null;
+  voiceId: string | null;
+}
+
+/** Cena interativa (missão, jantar ou Círculo de Fogo) parada numa escolha do jogador. */
 export interface PendingMissionView {
   /** Enunciado com {user}, {user1}... na ordem de playerIds. */
   prompt: string;
@@ -290,12 +302,45 @@ export interface PlayerView {
   seer: { guestId: string; role: PlayerRole; announced: boolean } | null;
   /** Noite dos caixões (traidor): três nomes e qual caixão será pregado. */
   coffinNight: boolean;
-  /** Convites para aliança esperando resposta: quem chamou, para qual aliança (null = nova a dois) e quem já está nela. */
-  invites: { fromId: string; groupId: string | null; memberIds: string[] }[];
+  /**
+   * Convites esperando resposta: para aliança (quem chamou, para qual aliança, null = nova a dois, e quem já está nela)
+   * ou para votar junto na mesa de hoje (em quem). Registros antigos não têm `kind` (são de aliança).
+   */
+  invites: { kind?: 'ALLIANCE' | 'VOTE'; fromId: string; groupId: string | null; memberIds: string[]; targetId?: string }[];
   /** Suas alianças, cada uma um grupo (sem você na lista). */
   alliances: { id: string; memberIds: string[] }[];
   /** Todos os seus aliados, somando as alianças. */
   allyIds: string[];
+  /** Baús do Acaso com você entre os empatados: quantos baús há e quais já têm dono. */
+  chestPick?: { total: number; taken: { chest: number; playerId: string }[] } | null;
+  /** O Poder do Perdão nas suas mãos: o mais votado, que você pode perdoar. */
+  pardon?: { targetId: string } | null;
+  /** Hoje você tem o Poder do Perdão (a mesa redonda ainda não aconteceu). */
+  holdsPardon?: boolean;
+  /** O momento do dia em que você está. */
+  moment?: DayMoment | null;
+  /** Cômodos do castelo: os abertos, onde você está, quem está com você e as trocas que restam. */
+  rooms?: { open: RoomChoice[]; currentId: RoomId | null; hereIds: string[]; movesLeft: number } | null;
+}
+
+/**
+ * Um momento do dia: Café da Manhã, Manhã no Castelo, Missão, Tarde no Castelo,
+ * Mesa Redonda, Noite no Castelo, Torre dos Traidores (no primeiro dia, Chegada, Tarde no Castelo, Escolha dos
+ * Traidores...). Cada um é uma tela com só o que é dele.
+ */
+export interface DayMoment {
+  key: string;
+  label: string;
+  /** Botão para a segunda parte da fase, quando é você quem decide seguir ("Ir para a mesa redonda"). */
+  next: string | null;
+  /** O texto do "Continuar" neste momento ("Ir para a missão", "Ir dormir"). */
+  continueLabel?: string | null;
+  /** A tela mostra os acontecimentos da fase com sequência maior que esta (o que veio antes é de outro momento). */
+  since?: number;
+  /** A trilha do dia. */
+  steps?: { key: string; label: string }[];
+  /** O próximo momento. */
+  following?: string | null;
 }
 
 export interface DayRecord {
@@ -322,8 +367,9 @@ export interface MissionRecord {
   description: string | null;
   prizeAvailable: number | null;
   prizeEarned: number;
+  /** Quem ganhou escudo, até onde quem está olhando pode saber. */
   rewards: { id: string; missionId: string; playerId: string; rewardType: 'SHIELD'; hidden?: boolean }[];
-  /** Escudo misterioso: quem ganhou escudo fica em segredo (a tela mostra "?"). */
+  /** Escudo misterioso: há escudo, e quem está olhando não sabe de quem nem quantos (a tela mostra um "?"). */
   shieldsHidden?: boolean;
   createdAt: string;
 }
@@ -341,14 +387,26 @@ export interface EndgameVote {
   choice: EndgameChoice;
 }
 
+/** Um dos Baús do Acaso: o número do baú (a cor, na ordem cinza-azulado, vinho...), quem ficou com ele e se estava vazio. */
+export interface RoundTableChest {
+  id: string;
+  chest: number;
+  playerId: string;
+  empty: boolean;
+}
+
 export interface RoundTableRecord {
   id: string;
   dayId: string;
   kind: RoundTableKind;
   sequence: number;
   banishedPlayerId: string | null;
+  /** Poder do Perdão: o mais votado foi perdoado e ninguém saiu (ausente em registros antigos). */
+  pardonedPlayerId?: string | null;
   votes: Vote[];
   endgameVotes: EndgameVote[];
+  /** O empate persistiu e os Baús do Acaso decidiram (vazio quando a votação decidiu; ausente em registros antigos). */
+  chests?: RoundTableChest[];
   notes: string | null;
   revealedRole: PlayerRole | null;
   createdAt: string;
@@ -449,12 +507,16 @@ export interface GameEvent {
 }
 
 export interface EditionMission {
+  /** Id no catálogo ("US_S3/cages"): é o que o roteiro de uma temporada guarda. */
+  id: string;
   key: string;
   origin: string;
   name: string;
   description: string;
   /** Valor máximo, na moeda da versão (dólar nos EUA, libra no Reino Unido). */
   prizeAvailable: number;
+  /** O que ela pode deixar para a noite, além do dinheiro. */
+  effects: MissionEffect[];
   kind: 'REGULAR' | 'SEER' | 'FINALE';
 }
 

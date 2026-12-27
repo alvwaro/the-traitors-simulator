@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/features/game/story/StoryCard.module.css"
+        ],
+        "createdAt": "2026-11-06T01:51:11.598Z",
+        "reason": "Pre-existing .brand logo lettering (metallic gold mimicking the show's logo, per the CSS comment); not part of the Baús do Acaso change"
+      }
+    ]
+  }
+}

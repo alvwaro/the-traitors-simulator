@@ -117,9 +117,11 @@ export class FakeApi implements IHttpClient {
   private written(path: string, body: unknown): unknown {
     const s = this.snapshot;
     if (path.startsWith('/auth/')) return path === '/auth/logout' ? undefined : { user: this.user };
-    if (/^\/seasons\/[^/]+\/(state|advance|back|start|endgame|simulate|interactions|invites)$/.test(path)) return s.state;
+    if (/^\/seasons\/[^/]+\/(state|advance|back|start|endgame|simulate|interactions|invites|room|moment)$/.test(path)) return s.state;
     if (/^\/seasons\/[^/]+\/phase\/round-table$/.test(path) || /endgame-round-table$/.test(path)) {
-      return { id: 'rt', banishedPlayerId: (body as { banishedPlayerId?: string })?.banishedPlayerId ?? null, revealedRole: 'FAITHFUL', votes: [], endgameVotes: [] };
+      const table = body as { banishedPlayerId?: string; chests?: { chest: number; playerId: string; empty: boolean }[] } | undefined;
+      const chests = (table?.chests ?? []).map((c, i) => ({ id: `chest-${i}`, ...c }));
+      return { id: 'rt', banishedPlayerId: table?.banishedPlayerId ?? null, revealedRole: 'FAITHFUL', votes: [], endgameVotes: [], chests };
     }
     if (/^\/seasons\/[^/]+\/phase\//.test(path)) return { id: 'ok' };
     if (/relationships/.test(path)) return fixtures.relationships ?? fixtures.castRelationships;

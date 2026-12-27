@@ -1,5 +1,5 @@
 import type { SeasonMode } from '../../domain/enums';
-import type { Cast, MissionPool, PrizeTransaction, Season, SeasonDetails } from '../../domain/models';
+import type { Cast, MissionPool, PrizeTransaction, Season, SeasonDetails, SeasonPlan } from '../../domain/models';
 import type { IHttpClient } from '../http/HttpClient';
 
 export interface PrizeSettings {
@@ -10,14 +10,17 @@ export interface PrizeSettings {
 
 export interface SimulationSettings {
   chaos?: number;
+  /** A temporada do programa que serve de base para o roteiro. */
   missionPool?: MissionPool;
+  /** O roteiro: cada parte enviada troca a de antes por inteiro; as que faltam ficam como estão. */
+  plan?: Partial<SeasonPlan>;
   interactionLimit?: number;
-  withdrawals?: boolean;
-  hiddenShieldChance?: number;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama?: boolean;
   /** Mostrar as falas da biblioteca de frases. */
   showPhrases?: boolean;
+  /** O banco de personagens (Convidado Surpresa). */
+  reserveIds?: string[];
 }
 
 export interface CreateSeasonInput extends PrizeSettings, SimulationSettings {

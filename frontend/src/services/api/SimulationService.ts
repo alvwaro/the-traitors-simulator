@@ -1,5 +1,5 @@
 import type { EndgameChoice, HumanAction } from '../../domain/enums';
-import type { GameState, Relationships } from '../../domain/models';
+import type { GameState, Relationships, RoomId } from '../../domain/models';
 import type { IHttpClient } from '../http/HttpClient';
 
 export interface RelationshipPatch {
@@ -24,6 +24,10 @@ export interface HumanDecision {
   coffinIds?: string[] | null;
   /** Missão interativa: a opção escolhida. */
   missionAnswer?: string | null;
+  /** Baús do Acaso: o baú que você escolhe (pela ordem das cores). */
+  chest?: number | null;
+  /** Poder do Perdão: perdoar o mais votado (true) ou deixar o banimento seguir (false). */
+  pardon?: boolean | null;
 }
 
 /** Temporadas automáticas: simular fases e ver/ajustar relacionamentos. */
@@ -31,9 +35,13 @@ export interface ISimulationService {
   /** Simula a fase atual (ou tudo até a final, com untilEnd). No modo Jogador, com as decisões do usuário. */
   simulate(seasonId: string, untilEnd?: boolean, decision?: HumanDecision): Promise<GameState>;
   /** Modo Jogador: o usuário fala com alguém. */
-  interact(seasonId: string, targetId: string, action: HumanAction, subjectId?: string | null): Promise<GameState>;
-  /** Modo Jogador: aceitar ou recusar o convite de alguém para a aliança dele(a). */
-  answerInvite(seasonId: string, inviterId: string, groupId: string | null, accept: boolean): Promise<GameState>;
+  interact(seasonId: string, targetId: string, action: HumanAction, subjectId?: string | null, allianceId?: string | null): Promise<GameState>;
+  /** Modo Jogador: aceitar ou recusar o convite de alguém (para a aliança dele(a) ou para votar junto). */
+  answerInvite(seasonId: string, inviterId: string, groupId: string | null, accept: boolean, kind?: 'ALLIANCE' | 'VOTE'): Promise<GameState>;
+  /** Modo Jogador com cômodos: seguir para a próxima parte do momento (a mesa redonda, a torre...). */
+  nextMoment(seasonId: string): Promise<GameState>;
+  /** Modo Jogador com cômodos: ir a um cômodo do castelo (trocar gasta uma das trocas do momento). */
+  enterRoom(seasonId: string, roomId: RoomId): Promise<GameState>;
   relationships(seasonId: string): Promise<Relationships>;
   regenerate(seasonId: string): Promise<Relationships>;
   updateRelationship(seasonId: string, patch: RelationshipPatch): Promise<Relationships>;
@@ -46,12 +54,20 @@ export class SimulationService implements ISimulationService {
     return this.http.post<GameState>(`/seasons/${seasonId}/simulate`, { untilEnd, decision });
   }
 
-  interact(seasonId: string, targetId: string, action: HumanAction, subjectId?: string | null) {
-    return this.http.post<GameState>(`/seasons/${seasonId}/interactions`, { targetId, action, subjectId });
+  interact(seasonId: string, targetId: string, action: HumanAction, subjectId?: string | null, allianceId?: string | null) {
+    return this.http.post<GameState>(`/seasons/${seasonId}/interactions`, { targetId, action, subjectId, ...(allianceId !== undefined && { allianceId }) });
   }
 
-  answerInvite(seasonId: string, inviterId: string, groupId: string | null, accept: boolean) {
-    return this.http.post<GameState>(`/seasons/${seasonId}/invites`, { inviterId, groupId, accept });
+  answerInvite(seasonId: string, inviterId: string, groupId: string | null, accept: boolean, kind?: 'ALLIANCE' | 'VOTE') {
+    return this.http.post<GameState>(`/seasons/${seasonId}/invites`, { inviterId, groupId, accept, ...(kind && { kind }) });
+  }
+
+  nextMoment(seasonId: string) {
+    return this.http.post<GameState>(`/seasons/${seasonId}/moment`);
+  }
+
+  enterRoom(seasonId: string, roomId: RoomId) {
+    return this.http.post<GameState>(`/seasons/${seasonId}/room`, { roomId });
   }
 
   relationships(seasonId: string) {

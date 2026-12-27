@@ -1,0 +1,386 @@
+/* Missões, poderes e dinâmicas: uma linha por item, separadas por fios (nada de cartão dentro de cartão). */
+.base {
+  max-width: 34rem;
+}
+
+.lists {
+  display: grid;
+  gap: 2rem;
+  margin-top: 2rem;
+}
+
+.closed {
+  margin-top: 1.25rem;
+  color: var(--text-muted);
+}
+
+.status {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* ---------- uma parte (missões; poderes e dinâmicas) ---------- */
+.section {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.title {
+  font-size: 1.1rem;
+}
+
+.note {
+  margin-top: 0.2rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+}
+
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin-left: -0.4rem;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.meta {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.text {
+  max-width: 70ch;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+/* O nome abre a explicação inteira. */
+.explained summary {
+  display: grid;
+  justify-items: start;
+  list-style: none;
+  cursor: pointer;
+}
+
+.explained summary::-webkit-details-marker {
+  display: none;
+}
+
+.explained summary .name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.explained summary .name::after {
+  content: '';
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid var(--text-faint);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.explained[open] summary .name::after {
+  transform: translateY(25%) rotate(-135deg);
+}
+
+.explained summary:hover .name::after {
+  border-color: var(--text);
+}
+
+.explained .text {
+  padding-block: 0.4rem 0.3rem;
+}
+
+/* ---------- missões ---------- */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14.5rem auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:first-child {
+  border-top: 1px solid var(--border);
+}
+
+/* com a ordem escolhida: o número na frente e as setas depois dos escudos */
+.ordered {
+  grid-template-columns: 1.5rem minmax(0, 1fr) 14.5rem auto auto;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-faint);
+}
+
+.shields {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--gold);
+}
+
+.shields svg {
+  flex: none;
+}
+
+.shields select {
+  min-height: 2.1rem;
+  padding-block: 0.2rem;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.noShields {
+  /* alinhado com o texto dos controles das outras linhas */
+  padding-left: calc(16px + 0.5rem + 0.75rem + 1px);
+  font-size: 0.875rem;
+  color: var(--text-faint);
+}
+
+.moves {
+  display: flex;
+}
+
+.more {
+  justify-self: start;
+}
+
+.finale {
+  max-width: 34rem;
+}
+
+/* ---------- poderes e dinâmicas ---------- */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.75rem 2.5rem;
+  align-items: start;
+}
+
+.kind {
+  padding-bottom: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.dynamic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dynamicBody {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.toggle {
+  align-items: flex-start;
+}
+
+.toggle input {
+  margin-top: 0.25rem;
+}
+
+.toggleHint {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+/* ---------- catálogos ---------- */
+.catalog {
+  display: grid;
+  gap: 1rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.filters .note {
+  margin: 0;
+  min-width: 6.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* altura fixa: a janela não encolhe e cresce enquanto se busca */
+.catalog .scroll {
+  height: min(60vh, 36rem);
+}
+
+.scroll {
+  max-height: min(60vh, 36rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.75rem;
+}
+
+.scroll section + section {
+  margin-top: 1.25rem;
+}
+
+.groupTitle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 0.6rem;
+  font-size: 0.95rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.2rem 1.25rem;
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.item .text {
+  grid-column: 1;
+}
+
+.item button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.itemName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.6rem;
+}
+
+.chosen {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-bright);
+}
+
+.question {
+  color: var(--text-muted);
+}
+
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+    row-gap: 0.4rem;
+  }
+
+  .row [data-remove] {
+    align-self: start;
+    grid-row: 1;
+    grid-column: -2;
+  }
+
+  /* os escudos ocupam a linha de baixo inteira */
+  .shields,
+  .noShields {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .noShields {
+    padding-left: 0;
+  }
+
+  /* as setas viram uma coluna à esquerda, em volta do número */
+  .ordered {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  }
+
+  .ordered > :not([data-remove]) {
+    grid-column: 2 / -1;
+  }
+
+  .ordered > .explained {
+    grid-column: 2;
+  }
+
+  .ordered > .number,
+  .ordered > .moves {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+
+  .ordered > .number {
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .moves {
+    flex-direction: column;
+    justify-content: space-between;
+    align-self: stretch;
+    gap: 0.75rem;
+  }
+
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* cabe na tela junto com a busca e o "Pronto", sem uma rolagem dentro da outra */
+  .catalog .scroll {
+    height: 50vh;
+  }
+
+  .item button {
+    grid-row: 1;
+  }
+
+  .item .text {
+    grid-column: 1 / -1;
+  }
+
+  .filters .note {
+    text-align: left;
+  }
+}

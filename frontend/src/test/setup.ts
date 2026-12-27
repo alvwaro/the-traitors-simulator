@@ -1,11 +1,14 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 // A arte do Instagram é desenhada com modern-screenshot, que precisa de um navegador de verdade.
 vi.mock('modern-screenshot', () => ({ domToPng: vi.fn(async () => 'data:image/png;base64,iVBORw0KGgo=') }));
 
 afterEach(() => cleanup());
+
+// Numa máquina ocupada (CI, suíte em paralelo), a tela pode levar mais que o 1 s padrão para carregar.
+configure({ asyncUtilTimeout: 5_000 });
 
 // O jsdom não implementa estes recursos do navegador.
 Object.defineProperty(window, 'scrollTo', { value: vi.fn(), writable: true });

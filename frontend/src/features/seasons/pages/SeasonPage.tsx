@@ -27,6 +27,7 @@ export function SeasonPage() {
 
   if (season.error) return <NotMine seasonId={seasonId} error={season.error} onRetry={season.reload} />;
   if (!season.data) return <Loading />;
-  if (season.data.status === 'SETUP') return <SeasonSetup season={season.data} onChanged={season.reload} />;
+  // Uma preparação por temporada: o que ainda não foi gravado numa não passa para a outra.
+  if (season.data.status === 'SETUP') return <SeasonSetup key={season.data.id} season={season.data} onChanged={season.reload} />;
   return <GameView seasonId={seasonId} />;
 }

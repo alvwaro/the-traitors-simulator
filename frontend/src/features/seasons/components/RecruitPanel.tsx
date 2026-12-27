@@ -1,8 +1,8 @@
-import { useState, type SubmitEvent } from 'react';
+import { useId, useState, type SubmitEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../../../app/services';
 import { TagPicker } from '../../../components/behavior/BehaviorTags';
-import { PortraitGrid, toggleIn } from '../../../components/player/PortraitGrid';
+import { toggleIn } from '../../../components/player/PortraitGrid';
 import { Button } from '../../../components/ui/Button';
 import { IdentityFields } from '../../../components/player/IdentityFields';
 import { Check } from '../../../components/ui/Form';
@@ -14,30 +14,55 @@ import { useResource } from '../../../hooks/useResource';
 import type { AddPlayerInput } from '../../../services/api/PlayerService';
 import styles from '../pages/Seasons.module.css';
 import { fireAndForget } from '../../../lib/async';
+import { LibraryPicker } from './LibraryPicker';
 
 type Tab = 'library' | 'new';
 
-/** Convoca jogadores: da biblioteca ou criando um novo (opcionalmente salvo na biblioteca). */
+/**
+ * Convoca jogadores: da biblioteca ou criando um novo (opcionalmente salvo na biblioteca).
+ * Fica recolhido: a biblioteca inteira só é carregada e listada quando o usuário abre.
+ */
 export function RecruitPanel({ season, onChanged }: Readonly<{ season: SeasonDetails; onChanged: () => void }>) {
   const services = useServices();
+  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('library');
+  const bodyId = useId();
 
   return (
-    <Panel title="Trazer jogadores">
-      <div className={styles.tabs} role="tablist">
-        <button type="button" role="tab" className={styles.tab} aria-selected={tab === 'library'} onClick={() => setTab('library')}>
-          Da biblioteca
-        </button>
-        <button type="button" role="tab" className={styles.tab} aria-selected={tab === 'new'} onClick={() => setTab('new')}>
-          Novo jogador
-        </button>
-      </div>
-      {tab === 'library' ? (
-        <FromLibrary season={season} onChanged={onChanged} add={(input) => services.players.add(season.id, input)} />
+    <Panel
+      title="Trazer jogadores"
+      actions={
+        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Esconder' : 'Ver personagens'}
+        </Button>
+      }
+    >
+      {open ? (
+        <div id={bodyId}>
+          <RecruitTabs tab={tab} onTab={setTab} />
+          {tab === 'library' ? (
+            <FromLibrary season={season} onChanged={onChanged} add={(input) => services.players.add(season.id, input)} />
+          ) : (
+            <NewPlayer onChanged={onChanged} add={(input) => services.players.add(season.id, input)} />
+          )}
+        </div>
       ) : (
-        <NewPlayer onChanged={onChanged} add={(input) => services.players.add(season.id, input)} />
+        <p className={styles.summary}>Convoque personagens da biblioteca ou crie um jogador novo.</p>
       )}
     </Panel>
+  );
+}
+
+function RecruitTabs({ tab, onTab }: Readonly<{ tab: Tab; onTab: (tab: Tab) => void }>) {
+  return (
+    <div className={styles.tabs} role="tablist">
+      <button type="button" role="tab" className={styles.tab} aria-selected={tab === 'library'} onClick={() => onTab('library')}>
+        Da biblioteca
+      </button>
+      <button type="button" role="tab" className={styles.tab} aria-selected={tab === 'new'} onClick={() => onTab('new')}>
+        Novo jogador
+      </button>
+    </div>
   );
 }
 
@@ -79,7 +104,7 @@ function FromLibrary({ season, onChanged, add }: Readonly<TabProps & { season: S
 
   return (
     <div className={styles.formStack}>
-      <PortraitGrid items={available} size="sm" selectedIds={selected} onToggle={(id) => setSelected((list) => toggleIn(list, id))} />
+      <LibraryPicker items={available} selectedIds={selected} onToggle={(id) => setSelected((list) => toggleIn(list, id))} />
       <div className={styles.actionsRow}>
         <Button pending={recruit.pending} disabled={!selected.length} onClick={fireAndForget(handleRecruit)}>
           Convocar {selected.length || ''}

@@ -1,4 +1,5 @@
-import type { MissionPool } from './models';
+import type { DynamicKind } from '@traitors/shared';
+import type { MissionEffect, MissionPool } from './models';
 import { GamePhase, type HumanAction, type PhrasePhase, type PhraseTone, type PlayerRole, type PlayerStatus, type SeasonMode, type SeasonStatus } from './enums';
 
 export const phaseLabel: Record<GamePhase, string> = {
@@ -89,6 +90,24 @@ export const missionPoolLabel: Record<MissionPool, string> = {
   UK_S3: 'Reino Unido · 3ª temporada',
   US_S4: 'EUA · 4ª temporada',
   MIX: 'Todas, embaralhadas',
+};
+
+/** As dinâmicas de uma temporada, separadas pelo que são. */
+export const dynamicKindLabel: Record<DynamicKind, string> = {
+  POWER: 'Poderes',
+  TWIST: 'Reviravoltas',
+  EVENT: 'Acontecimentos',
+  PLAYER: 'Modo Jogador',
+};
+
+/** O que uma missão pode deixar para a noite, além do dinheiro. */
+export const missionEffectLabel: Record<MissionEffect, string> = {
+  SHIELDS: 'dá escudos',
+  SECRET_SHIELDS: 'dá escudos em segredo',
+  TARGETS: 'limita quem pode ser assassinado',
+  NO_MURDER: 'pode impedir o assassinato da noite',
+  POISON: 'traz o jantar do veneno',
+  FIRE_CIRCLE: 'traz o Círculo de Fogo no lugar da mesa redonda',
 };
 
 /** O que a loucura significa, em faixas. */

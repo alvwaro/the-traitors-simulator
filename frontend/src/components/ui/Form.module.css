@@ -71,9 +71,38 @@
 }
 
 .check input {
+  /* não encolhe quando o texto quebra em várias linhas */
+  flex: none;
   width: 1.05rem;
   height: 1.05rem;
   accent-color: var(--accent-bright);
+}
+
+.range {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.rangeHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.rangeValue {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+.range input {
+  width: 100%;
+  accent-color: var(--danger);
+}
+
+.rangeHint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
 }
 
 .row {

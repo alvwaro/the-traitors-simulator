@@ -8,7 +8,8 @@ import type { SeasonDetails } from '../../../domain/models';
 import { useAction } from '../../../hooks/useAction';
 import type { SeasonMode } from '../../../domain/enums';
 import { ModePicker } from './ModePicker';
-import { DisplayFields, displayOf, SimulationFields, type DisplayDraft, type SimulationDraft } from './SimulationFields';
+import { ConversationsField } from './PlayerFields';
+import { ChaosField, DisplayFields, displayOf, type DisplayDraft } from './SimulationFields';
 import { PrizeFields, type PrizeDraft } from './PrizeFields';
 import { SaveAsCastModal } from './SaveAsCastModal';
 import { DeleteSeasonModal } from './SeasonModals';
@@ -25,7 +26,7 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
     maxPrizePot: season.maxPrizePot === null ? '' : String(season.maxPrizePot),
   });
   const [mode, setMode] = useState<SeasonMode>(season.mode);
-  const [simulation, setSimulation] = useState<SimulationDraft>({ chaos: season.chaos, missionPool: season.missionPool, withdrawals: season.withdrawals, hiddenShieldChance: season.hiddenShieldChance ?? 0 });
+  const [chaos, setChaos] = useState(season.chaos);
   const [interactionLimit, setInteractionLimit] = useState(season.interactionLimit);
   const [display, setDisplay] = useState<DisplayDraft>(() => displayOf(season));
   const [savingCast, setSavingCast] = useState(false);
@@ -37,7 +38,7 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
         name: name.trim(),
         mode,
         ...(mode === 'PLAYER' ? { interactionLimit } : {}),
-        ...(mode !== 'MANUAL' ? { ...simulation, showPhrases: display.showPhrases, drama: mode === 'PLAYER' && display.drama } : {}),
+        ...(mode !== 'MANUAL' ? { chaos, showPhrases: display.showPhrases, drama: mode === 'PLAYER' && display.drama } : {}),
         currency: prize.currency,
         initialPrizePot: Number(prize.initialPrizePot || 0),
         maxPrizePot: prize.maxPrizePot ? Number(prize.maxPrizePot) : null,
@@ -46,18 +47,18 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
   );
 
   return (
-    <Panel title="A temporada">
+    <Panel title="Configurações da temporada">
       <div className={styles.formStack}>
         <Field label="Nome">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />}</Field>
-        {season.mode === 'PLAYER' ? (
-          <Field label={`Conversas por momento: ${interactionLimit}`}>
-            {(id) => <input id={id} type="range" min={0} max={10} value={interactionLimit} onChange={(e) => setInteractionLimit(Number(e.target.value))} />}
-          </Field>
-        ) : (
-          <ModePicker value={mode} onChange={setMode} withPlayer={false} />
+        {mode !== 'PLAYER' && <ModePicker value={mode} onChange={setMode} withPlayer={false} />}
+        {mode !== 'MANUAL' && (
+          <div className={styles.options}>
+            {mode === 'PLAYER' && <ConversationsField value={interactionLimit} onChange={setInteractionLimit} />}
+            <ChaosField value={chaos} onChange={setChaos} />
+            <DisplayFields value={display} onChange={setDisplay} playerMode={mode === 'PLAYER'} />
+          </div>
         )}
-        {mode !== 'MANUAL' && <SimulationFields value={simulation} onChange={setSimulation} />}
-        {mode !== 'MANUAL' && <DisplayFields value={display} onChange={setDisplay} playerMode={mode === 'PLAYER'} />}
+        {mode !== 'MANUAL' && season.mode === 'MANUAL' && <p className={styles.summary}>Salve para escolher as missões, os poderes e as dinâmicas.</p>}
         <PrizeFields value={prize} onChange={setPrize} />
         <div className={styles.actionsRow}>
           <Button pending={save.pending} disabled={!name.trim()} onClick={fireAndForget(async () => (await save.run()) && onChanged())}>

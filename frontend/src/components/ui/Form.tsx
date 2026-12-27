@@ -54,6 +54,53 @@ export function Check({ label, className, type = 'checkbox', ...props }: Readonl
   );
 }
 
+interface RangeFieldProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  /** Vem logo depois do número ("%"). */
+  unit?: string;
+  hint?: ReactNode;
+}
+
+/** Controle deslizante com o valor à vista. */
+export function RangeField({ label, value, onChange, min, max, step, unit = '', hint }: Readonly<RangeFieldProps>) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className={styles.range}>
+      <div className={styles.rangeHead}>
+        <label htmlFor={id} className={styles.label}>
+          {label}
+        </label>
+        <strong className={styles.rangeValue} aria-hidden="true">
+          {value}
+          {unit}
+        </strong>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-valuetext={`${value}${unit}`}
+        aria-describedby={hint ? hintId : undefined}
+      />
+      {hint && (
+        <p id={hintId} className={styles.rangeHint}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function FormRow({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.row}>{children}</div>;
 }

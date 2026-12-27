@@ -30,6 +30,38 @@ export function DaggerIcon(props: Readonly<IconProps>) {
   );
 }
 
+export function PlusIcon(props: Readonly<IconProps>) {
+  return (
+    <Svg {...props}>
+      <path d="M10.9 4h2.2v6.9H20v2.2h-6.9V20h-2.2v-6.9H4v-2.2h6.9V4Z" />
+    </Svg>
+  );
+}
+
+export function RemoveIcon(props: Readonly<IconProps>) {
+  return (
+    <Svg {...props}>
+      <path d="m6.4 4.8 5.6 5.6 5.6-5.6 1.6 1.6-5.6 5.6 5.6 5.6-1.6 1.6-5.6-5.6-5.6 5.6-1.6-1.6 5.6-5.6-5.6-5.6 1.6-1.6Z" />
+    </Svg>
+  );
+}
+
+export function UpIcon(props: Readonly<IconProps>) {
+  return (
+    <Svg {...props}>
+      <path d="m12 4 7 7-1.6 1.6-4.3-4.3V20h-2.2V8.3l-4.3 4.3L5 11l7-7Z" />
+    </Svg>
+  );
+}
+
+export function DownIcon(props: Readonly<IconProps>) {
+  return (
+    <Svg {...props}>
+      <path d="m12 20-7-7 1.6-1.6 4.3 4.3V4h2.2v11.7l4.3-4.3L19 13l-7 7Z" />
+    </Svg>
+  );
+}
+
 export function CandleIcon(props: Readonly<IconProps>) {
   return (
     <Svg {...props}>
