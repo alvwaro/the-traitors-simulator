@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHEST_COLORS,
+  chestColor,
+  chestProblem,
   countryOfSeason,
   enumOf,
   GamePhase,
   isBehaviorEffectKey,
   leadersOf,
   lastRound,
+  openChests,
+  persistentTie,
   phraseProblem,
   pickOne,
+  revoteProblem,
+  revoteVoters,
   seededRng,
   shuffle,
   tally,
+  tiedIn,
   userSlots,
   userTokens,
   USERNAME_PATTERN,
@@ -77,6 +85,92 @@ describe('apuração de votos', () => {
     expect(lastRound([])).toBe(1);
     expect(tally([]).leaders).toEqual([]);
     expect(leadersOf(new Map())).toEqual([]);
+  });
+});
+
+describe('revotação de um empate', () => {
+  // a e b empatam com 2 votos cada; c, d e e votam
+  const firstRound = [
+    { voterId: 'a', targetId: 'b', round: 1 },
+    { voterId: 'b', targetId: 'a', round: 1 },
+    { voterId: 'c', targetId: 'a', round: 1 },
+    { voterId: 'd', targetId: 'b', round: 1 },
+    { voterId: 'e', targetId: 'c', round: 1 },
+  ];
+  const seated = ['a', 'b', 'c', 'd', 'e'];
+
+  it('só quem não empatou vota, e só nos empatados', () => {
+    expect(tiedIn(firstRound, 1)).toEqual(['b', 'a']);
+    expect(revoteVoters(seated, ['a', 'b'])).toEqual(['c', 'd', 'e']);
+    const revote = [...firstRound, { voterId: 'c', targetId: 'a', round: 2 }, { voterId: 'd', targetId: 'b', round: 2 }];
+    expect(revoteProblem(revote)).toBeNull();
+    expect(revoteProblem([...firstRound, { voterId: 'a', targetId: 'b', round: 2 }])).toEqual({ kind: 'TIED_VOTER', round: 2, voterId: 'a' });
+    expect(revoteProblem([...firstRound, { voterId: 'e', targetId: 'c', round: 2 }])).toEqual({ kind: 'UNTIED_TARGET', round: 2, targetId: 'c', tiedIds: ['b', 'a'] });
+  });
+
+  it('não existe revotação sem empate na rodada anterior', () => {
+    const clear = [{ voterId: 'a', targetId: 'b', round: 1 }, { voterId: 'c', targetId: 'b', round: 1 }];
+    expect(tiedIn(clear, 1)).toEqual([]);
+    expect(revoteProblem([...clear, { voterId: 'c', targetId: 'b', round: 2 }])).toEqual({ kind: 'NO_TIE', round: 2 });
+    expect(revoteProblem([...firstRound, { voterId: 'c', targetId: 'a', round: 3 }])).toEqual({ kind: 'NO_TIE', round: 3 });
+  });
+
+  it('o empate persiste depois da revotação, ou de cara quando todos à mesa empatam', () => {
+    // só a primeira rodada: ainda cabe a revotação
+    expect(persistentTie(firstRound, seated)).toEqual([]);
+    const stillTied = [...firstRound, { voterId: 'c', targetId: 'a', round: 2 }, { voterId: 'd', targetId: 'b', round: 2 }];
+    expect(persistentTie(stillTied, seated)).toEqual(['a', 'b']);
+    const decided = [...stillTied, { voterId: 'e', targetId: 'b', round: 2 }];
+    expect(persistentTie(decided, seated)).toEqual([]);
+    // três jogadores, cada um votou em outro: não sobra ninguém para votar na revotação
+    const cycle = [{ voterId: 'a', targetId: 'b', round: 1 }, { voterId: 'b', targetId: 'c', round: 1 }, { voterId: 'c', targetId: 'a', round: 1 }];
+    expect(persistentTie(cycle, ['a', 'b', 'c'])).toEqual(['b', 'c', 'a']);
+    expect(persistentTie([], seated)).toEqual([]);
+  });
+});
+
+describe('Baús do Acaso', () => {
+  it('as cores seguem a ordem pedida e continuam distintas depois do grafite', () => {
+    expect(CHEST_COLORS.map((c) => c.name)).toEqual(['cinza-azulado', 'vinho', 'dourado', 'esmeralda', 'ametista', 'grafite']);
+    expect(chestColor(0)).toBe(CHEST_COLORS[0]);
+    const many = Array.from({ length: 40 }, (_, i) => chestColor(i));
+    expect(new Set(many.map((c) => c.hex)).size).toBe(40);
+    expect(new Set(many.map((c) => c.name)).size).toBe(40);
+    expect(many.every((c) => /^#[0-9a-f]{6}$/.test(c.hex))).toBe(true);
+    expect(chestColor(6).name).toBe('azul-noite');
+    expect(chestColor(20).name).toBe('nº 21');
+  });
+
+  it('um baú por jogador e exatamente um vazio, com a mesma chance para cada baú', () => {
+    const rng = seededRng('baús');
+    const counts = [0, 0, 0];
+    const runs = 6000;
+    for (let i = 0; i < runs; i++) {
+      const chests = openChests(rng, ['x', 'y', 'z']);
+      expect(chests.map((c) => [c.chest, c.playerId])).toEqual([[0, 'x'], [1, 'y'], [2, 'z']]);
+      expect(chests.filter((c) => c.empty)).toHaveLength(1);
+      counts[chests.findIndex((c) => c.empty)]++;
+    }
+    for (const n of counts) expect(Math.abs(n / runs - 1 / 3)).toBeLessThan(0.03);
+    expect(openChests(() => 0.99, ['x', 'y'])).toEqual([
+      { chest: 0, playerId: 'x', empty: false },
+      { chest: 1, playerId: 'y', empty: true },
+    ]);
+  });
+
+  it('confere o resultado dos baús contra o empate', () => {
+    const ok = [
+      { chest: 0, playerId: 'a', empty: false },
+      { chest: 1, playerId: 'b', empty: true },
+    ];
+    expect(chestProblem(ok, ['a', 'b'])).toBeNull();
+    expect(chestProblem(ok.slice(0, 1), ['a', 'b'])).toMatch(/um baú para cada/);
+    expect(chestProblem([ok[0], { ...ok[1], playerId: 'c' }], ['a', 'b'])).toMatch(/só os empatados/);
+    expect(chestProblem([ok[0], { ...ok[1], playerId: 'a' }], ['a', 'b'])).toMatch(/só os empatados/);
+    expect(chestProblem([ok[0], { ...ok[1], chest: 0 }], ['a', 'b'])).toMatch(/único jogador/);
+    expect(chestProblem([ok[0], { ...ok[1], chest: 5 }], ['a', 'b'])).toMatch(/ordem das cores/);
+    expect(chestProblem([ok[0], { ...ok[1], empty: false }], ['a', 'b'])).toMatch(/Exatamente um/);
+    expect(chestProblem([{ ...ok[0], empty: true }, ok[1]], ['a', 'b'])).toMatch(/Exatamente um/);
   });
 });
 

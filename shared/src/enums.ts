@@ -97,6 +97,12 @@ export const SimulationEventKind = enumOf(
   'PLAYER',
   'REACTION',
   'APPROACH',
+  // O jantar do veneno: cenas à vista de todos, na fase da noite (que, de resto, só os Traidores veem).
+  'DINNER',
+  // Título: começa mais um momento do dia ("Manhã no Castelo", "Missão"); a narrativa se divide por eles.
+  'MOMENT',
+  // Alguém novo entra no castelo no meio da temporada, na abertura da mesa redonda.
+  'ENTRANCE',
 );
 export type SimulationEventKind = EnumValue<typeof SimulationEventKind>;
 

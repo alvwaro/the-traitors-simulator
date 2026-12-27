@@ -10,6 +10,9 @@ export const ENDGAME_MAX_ACTIVE_PLAYERS = 6;
  */
 export const FINAL_PLAYERS = 5;
 
+/** Com esta quantidade de jogadores, o jogo acaba sozinho: ninguém mais escolhe entre encerrar e banir. */
+export const LAST_TWO = 2;
+
 /** Mesas com esta quantidade de jogadores ou menos banem sem revelar o papel (só no fim do jogo). */
 export const HIDDEN_ROLE_TABLE = 5;
 
@@ -19,3 +22,28 @@ export const SEER_MAX_PLAYERS = 7;
 /** A noite dos caixões (assassinato à vista de todos) só acontece com o castelo ainda cheio, a partir deste dia. */
 export const COFFIN_MIN_PLAYERS = 9;
 export const COFFIN_FIRST_DAY = 3;
+
+/**
+ * O Poder do Perdão (EUA, New Blood): a missão dos espantalhos sai uma vez, a partir deste dia,
+ * num dia com PARDON_MIN_PLAYERS a PARDON_MAX_PLAYERS no castelo (antes da janela do Vidente).
+ */
+export const PARDON_FIRST_DAY = 4;
+export const PARDON_MIN_PLAYERS = 8;
+export const PARDON_MAX_PLAYERS = 12;
+
+/** Círculo de Fogo (EUA T2): a corrente de proteção para quando sobra esta quantidade de jogadores sem tocha. */
+export const FIRE_CIRCLE_VULNERABLE = 5;
+
+/**
+ * Convidado Surpresa (EUA T2): alguém novo entra na abertura de uma mesa redonda, a partir deste dia, quando
+ * já saiu ao menos um quarto do elenco e o jogo ainda não chegou à reta final. `LATE_ARRIVAL_GAP`: dias entre um e outro.
+ */
+export const LATE_ARRIVAL_FIRST_DAY = 3;
+export const LATE_ARRIVAL_CAST_LEFT = 0.75;
+export const LATE_ARRIVAL_GAP = 2;
+/** Quantos podem entrar numa temporada e quantos personagens cabem no banco do sorteio. */
+export const MAX_LATE_ARRIVALS = 3;
+export const MAX_RESERVES = 60;
+
+/** Cômodos do castelo (modo Jogador): trocas de cômodo por momento, de 0 a este valor. */
+export const MAX_ROOM_MOVES = 5;
