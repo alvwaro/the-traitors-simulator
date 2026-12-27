@@ -1,4 +1,4 @@
-import { MissionPool, PlayerProps, PrizeTransactionProps, SeasonProps } from '../../domain/entities';
+import { MissionPool, PlanChanges, PlayerProps, PrizeTransactionProps, SeasonProps } from '../../domain/entities';
 import { PrizeTransactionType, SeasonMode } from '../../domain/enums';
 
 export interface CreateSeasonInput {
@@ -8,13 +8,12 @@ export interface CreateSeasonInput {
   mode?: SeasonMode;
   /** Loucura, de 0 a 100. */
   chaos?: number;
+  /** A temporada do programa que serve de base ao roteiro. */
   missionPool?: MissionPool;
+  /** As missões e as dinâmicas; o que faltar vem da temporada do programa. */
+  plan?: PlanChanges;
   /** Modo Jogador: conversas por momento. */
   interactionLimit?: number;
-  /** A simulação pode tirar alguém do castelo por motivos pessoais. */
-  withdrawals?: boolean;
-  /** Chance (0 a 100) de os escudos de uma missão ficarem em segredo. */
-  hiddenShieldChance?: number;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama?: boolean;
   /** Mostrar as falas da biblioteca de frases (desligado: foco nas eliminações). */
@@ -28,6 +27,8 @@ export interface CreateSeasonInput {
   castId?: string | null;
   /** Personagens salvos avulsos (somados ao cast, se houver). */
   characterIds?: string[];
+  /** Personagens salvos que podem entrar no meio do jogo (Convidado Surpresa). */
+  reserveIds?: string[];
 }
 
 export interface UpdateSeasonInput {
@@ -35,12 +36,15 @@ export interface UpdateSeasonInput {
   name?: string;
   mode?: SeasonMode;
   chaos?: number;
+  /** Trocar de base troca as missões e as dinâmicas que vieram dela (as escolhidas à mão continuam). */
   missionPool?: MissionPool;
+  /** Só as partes do roteiro que mudam. */
+  plan?: PlanChanges;
   interactionLimit?: number;
-  withdrawals?: boolean;
-  hiddenShieldChance?: number;
   drama?: boolean;
   showPhrases?: boolean;
+  /** O banco de personagens: vem da biblioteca de quem está logado. */
+  reserveIds?: string[];
   currency?: string;
   initialPrizePot?: number;
   maxPrizePot?: number | null;

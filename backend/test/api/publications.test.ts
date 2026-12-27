@@ -49,7 +49,16 @@ describe('publicações e elenco', () => {
   it('a temporada publicada é uma cópia das configurações e do elenco: jogar, renomear ou apagar a origem não muda a vitrine', async () => {
     const { agent: owner } = await signUp('congela', true);
     const behaviors = ok<{ id: string; name: string }[]>(await owner.get('/api/behaviors'));
-    const settings = { missionPool: 'UK_S2', currency: 'GBP', initialPrizePot: 1000, maxPrizePot: 50000, hiddenShieldChance: 30 };
+    const plan = {
+      missions: [
+        { missionId: 'UK_S2/dungeon', shields: 'SEASON' },
+        { missionId: 'US_S3/cages', shields: 'SECRET' },
+      ],
+      shuffled: true,
+      finaleId: 'US_S4/leap-of-faith',
+      dynamics: { SEER: {}, HIDDEN_SHIELDS: { chance: 30 } },
+    };
+    const settings = { missionPool: 'UK_S2', currency: 'GBP', initialPrizePot: 1000, maxPrizePot: 50000, plan };
     const season = await createSeason(owner, 6, settings);
     // Papel escolhido antes do início não vai para a vitrine; comportamentos vão.
     ok(await owner.patch(`/api/seasons/${season.id}/players/${season.players[0].id}`).send({ role: 'TRAITOR', behaviorIds: [behaviors[0].id] }));

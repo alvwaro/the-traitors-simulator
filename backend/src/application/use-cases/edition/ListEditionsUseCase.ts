@@ -1,18 +1,11 @@
-import { COMMON_EVENTS, EDITIONS } from '../../../domain/simulation';
-import { EditionsOutput } from '../../dtos/EditionDTOs';
+import { DYNAMICS } from '@traitors/shared';
+import { CatalogMission, COMMON_EVENTS, Edition, EDITIONS, seerMissionFor } from '../../../domain/simulation';
+import { EditionMissionOutput, EditionsOutput } from '../../dtos/EditionDTOs';
 import { IUseCase } from '../../contracts/IUseCase';
 
-/** Guia das temporadas: missões, valores e reviravoltas de cada versão do programa. */
+/** Guia das temporadas: missões, valores e reviravoltas de cada versão do programa (é também o catálogo de missões do roteiro). */
 export class ListEditionsUseCase implements IUseCase<void, EditionsOutput> {
   execute(): Promise<EditionsOutput> {
-    const mission = (kind: 'REGULAR' | 'SEER' | 'FINALE') => (m: { key: string; origin: string; name: string; description: string; prizeAvailable: number }) => ({
-      key: m.key,
-      origin: m.origin,
-      name: m.name,
-      description: m.description,
-      prizeAvailable: m.prizeAvailable,
-      kind,
-    });
     return Promise.resolve({
       commonEvents: COMMON_EVENTS.map((e) => ({ ...e })),
       editions: EDITIONS.map((e) => ({
@@ -23,8 +16,18 @@ export class ListEditionsUseCase implements IUseCase<void, EditionsOutput> {
         summary: e.summary,
         currency: e.country === 'UK' ? 'GBP' : 'USD',
         twists: e.twists.map((t) => ({ ...t })),
-        missions: [...e.missions.map(mission('REGULAR')), ...(e.seer ? [mission('SEER')(e.seer)] : []), ...e.finale.map(mission('FINALE'))],
+        missions: missionsOf(e),
       })),
     });
   }
+}
+
+/** As missões comuns, a do Vidente (nas temporadas que tiveram o poder) e a do último dia. */
+function missionsOf(edition: Edition): EditionMissionOutput[] {
+  const seer = DYNAMICS.SEER.pools.includes(edition.pool) ? [seerMissionFor(edition.pool)] : [];
+  return [...output('REGULAR', edition.missions), ...output('SEER', seer), ...output('FINALE', edition.finale)];
+}
+
+function output(kind: EditionMissionOutput['kind'], missions: readonly CatalogMission[]): EditionMissionOutput[] {
+  return missions.map(({ id, key, origin, name, description, prizeAvailable, effects }) => ({ id, key, origin, name, description, prizeAvailable, effects: [...effects], kind }));
 }

@@ -25,6 +25,7 @@ const TABLES: readonly [table: string, where: string][] = [
   ['round_tables', `day_id IN (${DAYS})`],
   ['round_table_votes', `round_table_id IN (${ROUND_TABLES})`],
   ['endgame_votes', `round_table_id IN (${ROUND_TABLES})`],
+  ['round_table_chests', `round_table_id IN (${ROUND_TABLES})`],
   ['traitor_meetings', `day_id IN (${DAYS})`],
   ['murders', `meeting_id IN (${MEETINGS})`],
   ['recruitments', `meeting_id IN (${MEETINGS})`],

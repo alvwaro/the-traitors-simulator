@@ -5,6 +5,7 @@ import { SeasonProps } from '../../../domain/entities';
 import { requireSeason } from '../../services/gameGuards';
 import { SeasonMode } from '../../../domain/enums';
 import { DomainError } from '../../../domain/errors/DomainError';
+import { ensureOwnedCharacters } from '../../services/libraryGuards';
 import { ensureRelationships } from '../../services/simulation';
 
 /** Nome, drama e falas podem mudar sempre; prêmio e simulação só antes do início. */
@@ -25,7 +26,11 @@ export class UpdateSeasonUseCase implements IUseCase<UpdateSeasonInput, SeasonPr
         throw new DomainError('O modo Jogador só pode ser escolhido ao criar a temporada');
       }
       if (input.mode !== undefined) season.changeMode(input.mode);
-      season.configureSimulation({ chaos: input.chaos, missionPool: input.missionPool, interactionLimit: input.interactionLimit, withdrawals: input.withdrawals, hiddenShieldChance: input.hiddenShieldChance });
+      season.configureSimulation({ chaos: input.chaos, missionPool: input.missionPool, plan: input.plan, interactionLimit: input.interactionLimit });
+      if (input.reserveIds !== undefined) {
+        if (season.ownerId) await ensureOwnedCharacters(repos, season.ownerId, [...new Set(input.reserveIds)]);
+        season.configureReserves(input.reserveIds);
+      }
       season.configureDisplay({ drama: input.drama, showPhrases: input.showPhrases });
 
       await repos.seasons.update(season);

@@ -48,15 +48,6 @@ export class PgSimulationEventRepository implements ISimulationEventRepository {
     return rows.map(toEntity);
   }
 
-  async existsFor(dayId: string, phase: GamePhase): Promise<boolean> {
-    const [row] = await query<{ found: boolean }>(
-      this.db,
-      "SELECT EXISTS (SELECT 1 FROM simulation_events WHERE day_id = $1 AND phase = $2 AND kind NOT IN ('PLAYER', 'REACTION')) AS found",
-      [dayId, phase],
-    );
-    return row?.found ?? false;
-  }
-
   async createMany(events: readonly SimulationEvent[]): Promise<void> {
     if (events.length === 0) return;
     const rows = events.map((e) => e.toJSON());

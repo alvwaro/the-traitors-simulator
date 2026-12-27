@@ -40,7 +40,9 @@ export class AdvancePhaseUseCase extends UndoableRecord<SeasonIdInput, GameState
     const history = await phaseHistory(repos, season.id);
     const index = indexOfPhase(history, day.number, phase);
     const recorded = index >= 0 ? history[index + 1] : undefined;
-    const next = recorded ? { day: recorded.day.number, phase: recorded.phase.phase } : this.phaseFlow.next({ day: day.number, phase }, season.isEndgame());
+    // Nas simuladas, o primeiro dia não tem missão (as que já estavam nela quando isso mudou terminam o dia como antes).
+    const flow = { quietFirstDay: season.isAutomatic() && !(day.number === 1 && phase === GamePhase.MISSION) };
+    const next = recorded ? { day: recorded.day.number, phase: recorded.phase.phase } : this.phaseFlow.next({ day: day.number, phase }, season.isEndgame(), flow);
 
     let nextDay = recorded?.day ?? (next.day === day.number ? day : await repos.days.findBySeasonAndNumber(season.id, next.day));
     if (!nextDay) {

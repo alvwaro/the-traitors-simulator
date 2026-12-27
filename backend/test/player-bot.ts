@@ -20,8 +20,12 @@ export type View = {
   tiedIds: string[];
   coffinNight: boolean;
   seerPending: boolean;
-  invites: { fromId: string; groupId: string | null }[];
+  invites: { kind: 'ALLIANCE' | 'VOTE'; fromId: string; groupId: string | null; targetId?: string }[];
+  moment: { key: string; label: string; next: string | null; continueLabel: string | null; since: number; following: string | null } | null;
   mission: { options: { id: string }[] } | null;
+  chestPick: { total: number; taken: { chest: number; playerId: string }[] } | null;
+  pardon: { targetId: string } | null;
+  rooms: { open: { id: string; count: number | null; voiceId: string | null }[]; currentId: string | null; hereIds: string[]; movesLeft: number } | null;
 };
 export type State = { phase: string; day: number; phaseSimulated: boolean; activePlayers: Player[]; season: { status: string }; player: View | null };
 
@@ -58,6 +62,12 @@ export function decisionFor(s: State, me: View, pick: ReturnType<typeof picker>)
       return { seerAnnouncement: pick(['TRUTH', 'LIE', 'SECRET']) };
     case 'MISSION':
       return { missionAnswer: pick(me.mission!.options).id };
+    case 'CHEST': {
+      const { total, taken } = me.chestPick!;
+      return { chest: pick(Array.from({ length: total }, (_, i) => i).filter((i) => !taken.some((t) => t.chest === i))) };
+    }
+    case 'PARDON':
+      return { pardon: pick([true, false]) };
     case 'TOWER':
       // Traidor(a) e Vidente na mesma noite: a torre também pede o jantar.
       return { ...towerDecision(me, others, faithful, pick), ...(me.seerPending ? { seerGuestId: pick(others).id } : {}) };
@@ -84,10 +94,17 @@ export async function playAsHuman(agent: Agent, id: string, seed: number, option
   const pick = picker(seed);
   const seenNeeds = new Set<string>();
   let talked = 0;
+  let moved = 0;
+  let pledges = 0;
+  let moments = 0;
   for (let step = 0; step < 800; step++) {
-    const s = await getState(agent, id);
-    await options.onStep?.(s);
-    if (s.season.status === 'FINISHED') return { seenNeeds, talked };
+    let s = await getState(agent, id);
+    // O teste pode mexer no jogo ao olhar a tela: o robô segue com a tela atualizada.
+    if (options.onStep) {
+      await options.onStep(s);
+      s = await getState(agent, id);
+    }
+    if (s.season.status === 'FINISHED') return { seenNeeds, talked, moved, pledges, moments };
     const me = s.player!;
     if (!me.isActive || me.spectator) {
       ok(await agent.post(`/api/seasons/${id}/simulate`).send({ untilEnd: true }));
@@ -99,16 +116,31 @@ export async function playAsHuman(agent: Agent, id: string, seed: number, option
     }
     if (me.invites.length) {
       const invite = me.invites[0];
-      ok(await agent.post(`/api/seasons/${id}/invites`).send({ inviterId: invite.fromId, groupId: invite.groupId, accept: pick([true, false]) }));
+      ok(await agent.post(`/api/seasons/${id}/invites`).send({ inviterId: invite.fromId, groupId: invite.groupId, kind: invite.kind, accept: pick([true, false]) }));
+      if (invite.kind === 'VOTE') pledges++;
       continue;
     }
     if (me.pendingOffer || me.need) {
       if (me.need) seenNeeds.add(me.need);
-      ok(await agent.post(`/api/seasons/${id}/simulate`).send({ decision: decisionFor(s, me, pick) }));
+      const decision = decisionFor(s, me, pick);
+      const answer = await agent.post(`/api/seasons/${id}/simulate`).send({ decision });
+      // No ultimato, um fiel pode apontar sem saber o próprio Traidor que o chamou: escolhe outra pessoa.
+      if (decision.victimId && answer.status === 422) continue;
+      ok(answer);
       continue;
     }
+    // Cômodos do castelo: primeiro escolhe aonde ir; às vezes troca de cômodo (enquanto houver trocas).
+    if (me.canTalk && me.rooms && (!me.rooms.currentId || (me.rooms.movesLeft > 0 && pick([true, false, false, false])))) {
+      const options = me.rooms.open.filter((r) => r.id !== me.rooms!.currentId);
+      if (options.length) {
+        ok(await agent.post(`/api/seasons/${id}/room`).send({ roomId: pick(options).id }));
+        moved++;
+        continue;
+      }
+    }
     if (me.canTalk && me.interactionsLeft > 0 && pick([true, true, false])) {
-      const others = s.activePlayers.filter((p) => p.id !== me.playerId);
+      const here = me.rooms ? new Set(me.rooms.hereIds) : undefined;
+      const others = s.activePlayers.filter((p) => p.id !== me.playerId && (!here || here.has(p.id)));
       const action = pick(me.allowedActions);
       const target = pick(me.towerTalk ? others.filter((p) => me.fellowTraitorIds.includes(p.id)) : others);
       const subjects = others.filter((p) => p.id !== target?.id);
@@ -118,6 +150,12 @@ export async function playAsHuman(agent: Agent, id: string, seed: number, option
         talked++;
         continue;
       }
+    }
+    // Com os cômodos, a mesa e a torre têm duas partes: segue para a próxima antes de continuar.
+    if (me.moment?.next) {
+      ok(await agent.post(`/api/seasons/${id}/moment`));
+      moments++;
+      continue;
     }
     if (!s.phaseSimulated) ok(await agent.post(`/api/seasons/${id}/simulate`).send({}));
     else ok(await agent.post(`/api/seasons/${id}/advance`));

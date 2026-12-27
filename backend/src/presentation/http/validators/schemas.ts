@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { BEHAVIOR_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@traitors/shared';
-import { EndgameChoice, PhrasePhase, PhraseTone, PlayerRole, PrizeTransactionType, SeasonMode } from '../../../domain/enums';
+import { BEHAVIOR_NAME_MAX_LENGTH, DYNAMIC_KEYS, DynamicsInput, MAX_RESERVES, ROOM_IDS, USERNAME_MAX_LENGTH } from '@traitors/shared';
+import { EndgameChoice, PhrasePhase, PhraseTone, PlayerRole, PrizeTransactionType, SeasonMode, ShieldReveal } from '../../../domain/enums';
 import { BEHAVIOR_EFFECT_KEYS, BEHAVIOR_EFFECT_LIMIT } from '../../../domain/entities/Behavior';
 import { PHRASE_MAX_LENGTH } from '../../../domain/entities/Phrase';
 import { MISSION_POOLS } from '../../../domain/entities/Season';
@@ -12,6 +12,8 @@ const money = z.number().nonnegative();
 const imageUrl = z.url({ protocol: /^https?$/ }).nullable().optional();
 const notes = z.string().nullable().optional();
 const vote = z.object({ voterId: id, targetId: id, round: z.number().int().min(1).optional() });
+/** Um dos Baús do Acaso já aberto (0 = cinza-azulado, 1 = vinho... na ordem das cores). */
+const chest = z.object({ chest: z.number().int().min(0), playerId: id, empty: z.boolean() });
 /** Nome de temporada, cast ou missão. */
 const title = z.string().trim().min(1).max(120);
 /** Nome de personagem ou jogador. */
@@ -108,16 +110,27 @@ export const createBehaviorBody = z.object({
 export const updateBehaviorBody = createBehaviorBody.partial();
 
 // ---------- temporadas ----------
+/** As dinâmicas ligadas, cada uma com os seus ajustes: quais existem e a faixa de cada um quem confere é o domínio (dynamicsProblem). */
+const dynamics = z
+  .partialRecord(z.enum(DYNAMIC_KEYS), z.record(z.string(), z.union([z.number(), z.boolean()])))
+  .transform((value) => value as DynamicsInput);
+/** O roteiro (só as partes que mudam). Quem confere os ids das missões também é o domínio (changePlan). */
+const plan = z.object({
+  missions: z.array(z.object({ missionId: z.string().max(80), shields: z.enum(ShieldReveal).default(ShieldReveal.SEASON) })).nullable().optional(),
+  shuffled: z.boolean().optional(),
+  finaleId: z.string().max(80).nullable().optional(),
+  dynamics: dynamics.optional(),
+});
 /** Configurações que podem ser escolhidas ao criar e alteradas depois (o prêmio, só antes do início). */
 const seasonSettings = {
   mode: z.enum(SeasonMode).optional(),
   chaos: z.number().int().min(0).max(100).optional(),
   missionPool: z.enum(MISSION_POOLS).optional(),
+  plan: plan.optional(),
   interactionLimit: z.number().int().min(0).max(20).optional(),
-  withdrawals: z.boolean().optional(),
-  hiddenShieldChance: z.number().int().min(0).max(100).optional(),
   drama: z.boolean().optional(),
   showPhrases: z.boolean().optional(),
+  reserveIds: z.array(id).max(MAX_RESERVES).optional(),
   currency: z.string().length(3).optional(),
   initialPrizePot: money.optional(),
   maxPrizePot: money.nullable().optional(),
@@ -169,10 +182,15 @@ export const humanDecision = z.object({
   seerAnnouncement: z.enum(['TRUTH', 'LIE', 'SECRET']).nullable().optional(),
   coffinIds: z.array(id).max(3).nullable().optional(),
   missionAnswer: z.string().trim().min(1).max(64).nullable().optional(),
+  /** Baús do Acaso: o baú (pela ordem das cores) que o jogador escolhe. */
+  chest: z.number().int().min(0).max(63).nullable().optional(),
+  /** Poder do Perdão: perdoar (true) ou deixar o banimento seguir (false). */
+  pardon: z.boolean().nullable().optional(),
 });
 export const simulateBody = z.object({ untilEnd: z.boolean().optional(), decision: humanDecision.optional() }).default({});
-export const inviteAnswerBody = z.object({ inviterId: id, groupId: z.string().max(20).nullable().optional(), accept: z.boolean() });
-export const interactBody = z.object({ targetId: id, action: z.enum(HUMAN_ACTIONS), subjectId: id.nullable().optional() });
+export const inviteAnswerBody = z.object({ inviterId: id, groupId: z.string().max(20).nullable().optional(), kind: z.enum(['ALLIANCE', 'VOTE']).optional(), accept: z.boolean() });
+export const interactBody = z.object({ targetId: id, action: z.enum(HUMAN_ACTIONS), subjectId: id.nullable().optional(), allianceId: z.string().max(20).nullable().optional() });
+export const roomBody = z.object({ roomId: z.enum(ROOM_IDS) });
 export const updateRelationshipBody = z.object(relationshipPatch);
 
 // ---------- fases ----------
@@ -192,6 +210,8 @@ export const missionBody = z.object({
 export const roundTableBody = z.object({
   banishedPlayerId: id,
   votes: z.array(vote).optional(),
+  chests: z.array(chest).optional(),
+  revealRole: z.boolean().optional(),
   notes,
 });
 
@@ -209,6 +229,8 @@ export const endgameRoundTableBody = z.object({
   endgameVotes: z.array(z.object({ voterId: id, choice: z.enum(EndgameChoice) })).min(1),
   banishedPlayerId: id.nullable().optional(),
   votes: z.array(vote).optional(),
+  chests: z.array(chest).optional(),
+  revealRole: z.boolean().optional(),
   notes,
 });
 

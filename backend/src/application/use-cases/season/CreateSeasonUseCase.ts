@@ -18,6 +18,7 @@ export class CreateSeasonUseCase implements IUseCase<CreateSeasonInput, SeasonDe
       const uniqueIds = [...new Set(characterIds)];
       const characters = await ensureOwnedCharacters(repos, input.ownerId, uniqueIds);
       const members = characters.map((c) => ({ name: c.name, imageUrl: cast ? cast.imageOf(c) : c.imageUrl, characterId: c.id, behaviorIds: c.behaviorIds }));
+      await ensureOwnedCharacters(repos, input.ownerId, [...new Set(input.reserveIds ?? [])]);
       return setUpSeason(repos, input, members);
     });
   }

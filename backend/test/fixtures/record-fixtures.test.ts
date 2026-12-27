@@ -97,6 +97,12 @@ async function recordAutomatic(agent: Agent): Promise<{ shots: Snapshot[]; relat
     if (record) shots.push(await snapshot(agent, id, `${s.day}:${s.phase}:antes`));
     ok(await agent.post(`/api/seasons/${id}/simulate`).send({}));
     if (record) shots.push(await snapshot(agent, id, `${s.day}:${s.phase}:depois`));
+    // Os outros momentos da mesma fase (a tarde e a mesa, a noite e a torre...).
+    while (((await getState(agent, id)) as unknown as { moment: { next: string | null } | null }).moment?.next) {
+      ok(await agent.post(`/api/seasons/${id}/moment`));
+      ok(await agent.post(`/api/seasons/${id}/simulate`).send({}));
+      if (record) shots.push(await snapshot(agent, id, `${s.day}:${s.phase}:cena`));
+    }
     if (!relationships && s.day === 2) relationships = ok(await agent.get(`/api/seasons/${id}/relationships`));
     ok(await agent.post(`/api/seasons/${id}/advance`));
   }

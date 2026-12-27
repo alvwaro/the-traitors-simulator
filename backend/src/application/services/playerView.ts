@@ -1,7 +1,6 @@
-import { Day, endgameRounds, isEndgameDecided, Player, PlayerProps, Season, SimulationEventProps, TraitorMeetingProps } from '../../domain/entities';
+import { Day, endgameRounds, isEndgameDecided, MissionProps, MissionRewardProps, Player, PlayerProps, Season, SimulationEventProps, TraitorMeetingProps } from '../../domain/entities';
 import { GamePhase, MurderOutcome, PlayerRole, PlayerStatus, SimulationEventKind } from '../../domain/enums';
 import {
-  editionFor,
   actionsFor,
   AllianceBook,
   HumanOffer,
@@ -9,26 +8,23 @@ import {
   isFinalTableRound,
   isTraitor,
   murdersOver,
+  pausedAt,
+  peopleIn,
+  placeInRooms,
   REASON_TEXT,
   RelationshipMatrix,
   seerDinnerTonight,
   seerNewsToday,
   SimulationFlags,
+  SimPlayer,
+  specialMoment,
   traitorPreference,
+  voiceIn,
 } from '../../domain/simulation';
 import { activeSim, loadSimulationState } from './simulation';
-import { PlayerNeed, PlayerView, TowerIntent } from '../dtos/GameDTOs';
+import { PlayerNeed, PlayerView, RoomChoice, TowerIntent } from '../dtos/GameDTOs';
+import { continueOf, daySteps, followingOf, isScene, isTalk, momentKey, momentLabel, momentSince, nextOf, ROOM_MOMENTS, talkMoment } from './moments';
 import { Repositories } from '../ports/IUnitOfWork';
-
-/** Momentos em que o jogador humano pode conversar. */
-const TALK_PHASES: GamePhase[] = [GamePhase.ARRIVAL, GamePhase.BREAKFAST, GamePhase.MISSION, GamePhase.ROUND_TABLE, GamePhase.ENDGAME_ROUND_TABLE];
-/** Momentos em que a conversa vem depois do que acontece (no café, primeiro se descobre quem morreu). */
-const TALK_AFTER: GamePhase[] = [GamePhase.BREAKFAST];
-
-/** A fase atual (se houver) está na lista. */
-function isAny(phases: readonly GamePhase[], phase: GamePhase | null): boolean {
-  return phase !== null && phases.includes(phase);
-}
 
 /** Acontecimentos que só os traidores (ou quem está envolvido) veem. */
 const SECRET_KINDS: string[] = [SimulationEventKind.SECRET, SimulationEventKind.RECRUITMENT];
@@ -39,6 +35,8 @@ const SECRET_KINDS: string[] = [SimulationEventKind.SECRET, SimulationEventKind.
  * Eliminado(a) ou com a temporada encerrada, vira espectador e vê tudo.
  */
 export interface Viewer {
+  /** Temporada simulada (automática ou modo Jogador): na manual, quem registra decide o que aparece. */
+  simulated: boolean;
   human: Player | null;
   /** Esconder o que o participante não poderia saber. */
   hide: boolean;
@@ -47,16 +45,21 @@ export interface Viewer {
   tonightDayId: string | null;
   /** Banidos na reta final: a mesa não soube o papel (até o fim do jogo). */
   hiddenRoles: string[];
+  /** Mortes que o castelo viu acontecer (o funeral que errou): não esperam o café para aparecer. */
+  publicDeaths: string[];
 }
 
 export function viewerOf(season: Season, players: readonly Player[], currentDayId: string | null = null): Viewer {
   const human = season.isPlayerMode() ? players.find((p) => p.isHuman) ?? null : null;
+  const { dinner } = season.simState as SimulationFlags;
   return {
+    simulated: season.isAutomatic(),
     human,
     hide: !!human && human.isActive() && !season.isFinished(),
     humanIsTraitor: !!human?.isTraitor(),
     tonightDayId: season.currentPhase === GamePhase.TRAITORS_MEETING ? currentDayId : null,
     hiddenRoles: season.isFinished() ? [] : ((season.simState as SimulationFlags).hiddenRoles ?? []),
+    publicDeaths: dinner?.saved === false ? [dinner.victimId] : [],
   };
 }
 
@@ -71,7 +74,7 @@ export function maskPlayer(p: PlayerProps, viewer: Viewer): PlayerProps {
   if (!viewer.hide || !viewer.human || p.id === viewer.human.id) return p;
   if (viewer.humanIsTraitor && p.role === PlayerRole.TRAITOR) return p;
   // Morto(a) esta noite: para o fiel, ainda está no castelo até o café da manhã.
-  if (!viewer.humanIsTraitor && p.status === PlayerStatus.MURDERED && p.eliminatedDayId === viewer.tonightDayId) {
+  if (!viewer.humanIsTraitor && p.status === PlayerStatus.MURDERED && p.eliminatedDayId === viewer.tonightDayId && !viewer.publicDeaths.includes(p.id)) {
     return { ...p, status: PlayerStatus.ACTIVE, eliminatedDayId: null, role: PlayerRole.FAITHFUL, isOriginalTraitor: false };
   }
   // Banido revela o papel na mesa; assassinado é sempre fiel.
@@ -82,9 +85,10 @@ export function maskPlayer(p: PlayerProps, viewer: Viewer): PlayerProps {
 /**
  * O que o participante vê da narrativa:
  *  - conversas particulares (cochichos, alianças fechadas num canto) só quando está nelas;
- *    mesa redonda e missão são à vista de todos;
+ *    mesa redonda e missão são à vista de todos, menos o escudo guardado em segredo (nem um Traidor vê o dos outros);
+ *  - as próprias conversas, sempre (com os cômodos, a noite no castelo é na mesma fase da torre);
  *  - sendo fiel, da torre só o convite dos traidores dirigido a ele (carta ou ultimato);
- *  - segredos (escudo escondido, poder do Vidente, recrutamento...) só quando ele é o protagonista,
+ *  - segredos (escudo que ele pegou, poder do Vidente, recrutamento...) só quando ele é o protagonista,
  *    isto é, o primeiro nome da frase; ser citado numa conversa dos traidores não conta.
  */
 export function visibleEvents(events: readonly SimulationEventProps[], viewer: Viewer): SimulationEventProps[] {
@@ -93,12 +97,26 @@ export function visibleEvents(events: readonly SimulationEventProps[], viewer: V
   const protagonist = (e: SimulationEventProps) => e.playerIds[0] === me;
   return events.filter((e) => {
     if (e.isPrivate && !e.playerIds.includes(me)) return false;
-    if (viewer.humanIsTraitor) return true;
+    if (viewer.humanIsTraitor || isTalk(e) || e.kind === SimulationEventKind.MOMENT) return true;
+    // O jantar do veneno é à vista de todos (o que é segredo nele tem outro tipo).
+    if (e.kind === SimulationEventKind.DINNER) return true;
     // Da noite, o fiel vê o convite dirigido a ele e o jantar do Vidente de que participou.
     if (e.phase === GamePhase.TRAITORS_MEETING) return (e.kind === SimulationEventKind.RECRUITMENT && protagonist(e)) || (!!e.isPrivate && e.kind !== SimulationEventKind.SECRET);
     if (SECRET_KINDS.includes(e.kind)) return protagonist(e);
     return true;
   });
+}
+
+/**
+ * Os escudos de uma missão. Na temporada manual, como foram registrados. Na simulação, quem assiste vê até os
+ * guardados em segredo, e o jogador, só os que todo mundo viu e o dele. Quando há escudos, mas nenhum que dê para
+ * saber de quem é, a missão fica com o escudo misterioso (não diz nem quantos são).
+ */
+export function visibleMission(mission: MissionProps, viewer: Viewer): MissionProps {
+  if (!viewer.simulated) return mission;
+  const knows = (r: MissionRewardProps) => !viewer.hide || !r.hidden || r.playerId === viewer.human?.id;
+  const rewards = mission.shieldsHidden ? [] : mission.rewards.filter(knows).map((r) => ({ ...r, hidden: false }));
+  return { ...mission, rewards, shieldsHidden: rewards.length === 0 && mission.rewards.length > 0 };
 }
 
 /**
@@ -140,41 +158,59 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
   const phase = season.currentPhase;
   const active = players.filter((p) => p.isActive());
   const events = day && phase ? (await repos.simulationEvents.findByDay(day.id)).filter((e) => e.phase === phase).map((e) => e.toJSON()) : [];
-  const used = events.filter((e) => e.kind === SimulationEventKind.PLAYER).length;
-  const simulated = events.some((e) => e.kind !== SimulationEventKind.PLAYER && e.kind !== SimulationEventKind.REACTION);
+  const simulated = events.some(isScene);
   const offer = pendingOffer(season, season.currentDay);
   const playing = human.isActive() && season.isInProgress() && !!day && !!phase;
   const traitors = active.filter((p) => p.isTraitor());
   const faithful = active.filter((p) => !p.isTraitor());
+  const flags = season.simState as SimulationFlags;
+  const today = season.currentDay ?? 0;
+  // O dia se divide em momentos (ver moments.ts); a chegada, a mesa e a noite têm duas partes.
+  const stage = flags.human?.stage?.day === today && flags.human.stage.phase === phase ? flags.human.stage : undefined;
+  const used = events.filter((e) => e.kind === SimulationEventKind.PLAYER).length - (stage?.offset ?? 0);
 
   let finalOpen = false;
   let finalStage: PlayerView['finalStage'] = null;
   if (playing && phase === GamePhase.ENDGAME_ROUND_TABLE) {
     const tables = await repos.roundTables.findByDay(day.id);
-    finalOpen = !isEndgameDecided(tables);
+    finalOpen = !isEndgameDecided(tables, active.length);
     finalStage = isFinalTableRound(endgameRounds(tables).length + 1, active.length) ? 'TABLE' : 'FIRE';
   }
 
-  const towerTalk = playing && phase === GamePhase.TRAITORS_MEETING && human.isTraitor() && traitors.length > 1 && !simulated;
-  const talkTime = isAny(TALK_AFTER, phase) ? simulated : !simulated || finalOpen;
-  const talkWindow = playing && !offer && ((isAny(TALK_PHASES, phase) && talkTime) || towerTalk);
+  // Cada momento do dia é uma tela (ver moments.ts): a torre só depois da noite no castelo,
+  // a mesa só depois da tarde no castelo.
+  const paused = pausedAt(flags, today, phase);
+  const special = specialMoment(flags, today, phase, active.length, traitors.length);
+  const key = momentKey(phase, simulated || !!paused, stage);
+  // Na noite do jantar não há torre: nem conversa entre Traidores, nem vítima a escolher.
+  const nightTime = playing && phase === GamePhase.TRAITORS_MEETING && !simulated && special !== 'DINNER';
+  const night = nightTime && stage?.name === 'TOWER';
+  const towerTalkSoon = nightTime && human.isTraitor() && traitors.length > 1;
+  const towerTalk = towerTalkSoon && night;
+  const talkTime = talkMoment(key, simulated, finalOpen);
+  const talkWindow = playing && !offer && (talkTime || towerTalk);
   const left = Math.max(0, season.interactionLimit - used);
 
-  const flags = season.simState as SimulationFlags;
-  const today = season.currentDay ?? 0;
   const tie = flags.pendingRevote?.day === today ? flags.pendingRevote : undefined;
-  const night = playing && phase === GamePhase.TRAITORS_MEETING && !simulated;
-  const towerNeed = night && human.isTraitor() && faithful.length > 0 && !murdersOver(active.length) && flags.noMurderDay !== today;
-  const seerPending = night && flags.seer?.seerId === human.id && seerDinnerTonight(flags, today);
-  const coffinNight = towerNeed && isCoffinNight(flags, today, active.length, editionFor(season.missionPool).coffins);
-  const missionPending = playing && phase === GamePhase.MISSION && flags.pendingMission?.day === today ? flags.pendingMission : undefined;
+  const towerNeedSoon = nightTime && human.isTraitor() && faithful.length > 0 && !murdersOver(active.length) && flags.noMurderDay !== today;
+  const seerSoon = nightTime && flags.seer?.seerId === human.id && seerDinnerTonight(flags, today);
+  const towerNeed = towerNeedSoon && night;
+  const seerPending = seerSoon && night;
+  // O voto só vem na segunda parte (todos à mesa).
+  const atTheTable = stage?.name === 'TABLE';
+  const coffinNight = towerNeed && isCoffinNight(flags, today, active.length, !!season.dynamics.COFFINS);
+  const missionPending = playing ? paused : undefined;
+  const chests = playing && flags.pendingChests?.day === today ? flags.pendingChests : undefined;
+  const pardon = playing && flags.pendingPardon?.day === today ? flags.pendingPardon : undefined;
   let need: PlayerNeed | null = null;
   if (playing) {
     if (offer) need = 'OFFER';
     else if (missionPending) need = 'MISSION';
+    else if (chests) need = 'CHEST';
+    else if (pardon) need = 'PARDON';
     else if (tie) need = 'REVOTE';
     else if (phase === GamePhase.BREAKFAST && !simulated && flags.seer?.seerId === human.id && seerNewsToday(flags, today)) need = 'SEER_ANNOUNCE';
-    else if (phase === GamePhase.ROUND_TABLE && !simulated) need = 'VOTE';
+    else if (phase === GamePhase.ROUND_TABLE && !simulated && atTheTable && special !== 'FIRE_CIRCLE') need = 'VOTE';
     else if (phase === GamePhase.ENDGAME_ROUND_TABLE && finalOpen && flags.pendingFire?.day === today) need = 'FIRE_VOTE';
     else if (phase === GamePhase.ENDGAME_ROUND_TABLE && finalOpen) need = finalStage === 'TABLE' ? 'VOTE' : 'FINAL_TABLE';
     else if (towerNeed) need = 'TOWER';
@@ -182,7 +218,7 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
   }
 
   const dungeonToday = flags.dungeon?.day === today ? flags.dungeon.playerIds : [];
-  const tonight = coffinNight || flags.dungeon?.day === today || (flags.poisonArmedDay === today && flags.poisonDay === undefined);
+  const tonight = coffinNight || flags.dungeon?.day === today;
   const originals = players.filter((p) => p.isOriginalTraitor).length;
   const recruitedLastNight = day ? await hadRecruitment(repos, season, day.number - 1) : false;
 
@@ -192,17 +228,42 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
   const matrix = playing ? new RelationshipMatrix(await repos.relationships.findBySeason(season.id)) : null;
   const book = matrix ? new AllianceBook(matrix, { alliances: flags.alliances }, activeIds) : null;
   const alliances = book ? book.of(human.id).map((g) => ({ id: g.id, memberIds: g.memberIds.filter((id) => id !== human.id) })) : [];
-  const invites =
+  // Convite para votar junto: vale do fim da missão até a mesa de hoje (enquanto o jogador não fechou outro).
+  const voteInviteOpen = (phase === GamePhase.MISSION || (phase === GamePhase.ROUND_TABLE && !simulated)) && flags.human?.votePledge?.day !== today;
+  const invites: PlayerView['invites'] =
     book && matrix && !offer
-      ? (flags.human?.invites ?? []).flatMap((i) => {
-          if (i.day !== season.currentDay || i.phase !== phase || !activeIds.includes(i.fromId)) return [];
+      ? (flags.human?.invites ?? []).flatMap((i): PlayerView['invites'] => {
+          if (i.day !== season.currentDay || !activeIds.includes(i.fromId)) return [];
+          if (i.kind === 'VOTE') {
+            return voteInviteOpen && i.targetId && activeIds.includes(i.targetId) ? [{ kind: 'VOTE', fromId: i.fromId, groupId: null, memberIds: [i.fromId], targetId: i.targetId }] : [];
+          }
+          if (i.phase !== phase) return [];
           const group = i.groupId ? book.get(i.groupId) : undefined;
           if (i.groupId ? !group || group.memberIds.includes(human.id) : matrix.isAllied(human.id, i.fromId)) return [];
-          return [{ fromId: i.fromId, groupId: i.groupId ?? null, memberIds: group ? group.memberIds : [i.fromId] }];
+          return [{ kind: 'ALLIANCE', fromId: i.fromId, groupId: i.groupId ?? null, memberIds: group ? group.memberIds : [i.fromId] }];
         })
       : [];
 
+  // Cômodos: só nos momentos livres do dia (tarde do primeiro dia, manhã, tarde e noite no castelo).
+  const roomsOpen = playing && !!season.dynamics.ROOMS && !!key && ROOM_MOMENTS.includes(key) && talkWindow && !towerTalk && !tie && !chests && !pardon && !missionPending;
+  const steps = key && day ? daySteps(day.number, season.isEndgame() || phase === GamePhase.ENDGAME_ROUND_TABLE, human.isTraitor(), special) : [];
   return {
+    moment:
+      key && playing
+        ? {
+            key,
+            label: momentLabel(key, human.isTraitor(), day?.number, special),
+            next: offer ? null : nextOf(key, simulated, towerTalkSoon || towerNeedSoon || seerSoon, human.isTraitor(), special),
+            continueLabel: continueOf(key, simulated, special),
+            since: momentSince(key, stage, events),
+            steps,
+            following: followingOf(key, steps),
+          }
+        : null,
+    chestPick: chests ? { total: chests.order.length, taken: chests.picks } : null,
+    pardon: pardon ? { targetId: pardon.targetId } : null,
+    holdsPardon: playing && flags.pardon?.day === today && flags.pardon.holderId === human.id && !flags.pardon.resolved,
+    rooms: roomsOpen ? await roomsView(repos, season, human.id, day, phase) : null,
     tiedIds: tie ? tie.tiedIds.filter((id) => id !== human.id) : [],
     finalStage,
     seerPending,
@@ -222,7 +283,7 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
     spectator: !viewer.hide,
     interactionLimit: season.interactionLimit,
     interactionsLeft: left,
-    canTalk: talkWindow && left > 0 && !tie && !missionPending,
+    canTalk: talkWindow && left > 0 && !tie && !missionPending && !chests && !pardon,
     towerTalk,
     allowedActions: actionsFor(phase, towerTalk),
     need,
@@ -230,7 +291,7 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
       ? {
           ...missionPending.question,
           preview: visibleEvents(
-            missionPending.preview.map((e) => ({ ...e, phase: GamePhase.MISSION }) as SimulationEventProps),
+            missionPending.preview.filter((e) => e.kind !== SimulationEventKind.MOMENT).map((e) => ({ ...e, phase }) as SimulationEventProps),
             viewer,
           ).map((e) => ({ kind: e.kind, tone: e.tone, text: e.text, playerIds: e.playerIds })),
         }
@@ -242,6 +303,38 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
     // Só os fiéis condenados que ainda estão no jogo (sem nenhum, a noite fica livre, como no motor).
     dungeonIds: human.isTraitor() && flags.dungeon?.day === today ? flags.dungeon.playerIds.filter((id) => faithful.some((f) => f.id === id)) : [],
   };
+}
+
+/**
+ * Os cômodos deste momento: a distribuição guardada (depois que o jogador entrou num cômodo) ou, antes disso,
+ * a mesma que o sorteio com semente vai dar quando ele entrar. Com as dicas, quantos estão em cada um e uma voz.
+ */
+async function roomsView(repos: Repositories, season: Season, humanId: string, day: Day, phase: GamePhase): Promise<NonNullable<PlayerView['rooms']>> {
+  const state = await loadSimulationState(repos, season.id);
+  const npcs = activeSim(state).filter((p) => p.id !== humanId);
+  const placement = roomsNow(season, day.number, phase, npcs);
+  const { moves = 0, hints = false } = season.dynamics.ROOMS ?? {};
+  const memory = (season.simState as SimulationFlags).human?.room;
+  const here = memory?.day === day.number && memory.phase === phase ? memory : undefined;
+  const open: RoomChoice[] = placement.open.map((id) => ({
+    id,
+    count: hints ? peopleIn(placement, id).length : null,
+    voiceId: hints ? voiceIn(placement, id, npcs) : null,
+  }));
+  return {
+    open,
+    currentId: here?.roomId ?? null,
+    hereIds: here ? peopleIn(placement, here.roomId) : [],
+    movesLeft: Math.max(0, moves - (here?.moves ?? 0)),
+  };
+}
+
+/** A distribuição pelos cômodos deste momento: a guardada ou a do sorteio com semente (a mesma que será guardada). */
+export function roomsNow(season: Season, day: number, phase: GamePhase, npcs: readonly SimPlayer[]) {
+  const flags = season.simState as SimulationFlags;
+  const saved = flags.rooms;
+  if (saved?.day === day && saved.phase === phase) return saved;
+  return placeInRooms(season.id, day, phase, npcs, flags.alliances ?? []);
 }
 
 /** O que o jogador, como Vidente, descobriu no jantar (e se já contou no café). */

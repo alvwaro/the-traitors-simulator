@@ -4,7 +4,7 @@ import { SeasonIdInput } from '../../dtos/SeasonDTOs';
 import { DayHistory, SeasonHistoryOutput } from '../../dtos/GameDTOs';
 import { PrizeTransactionType } from '../../../domain/enums';
 import { requireSeason } from '../../services/gameGuards';
-import { maskPlayer, viewerOf, visibleEvents, visibleMeeting, withoutPhrases } from '../../services/playerView';
+import { maskPlayer, viewerOf, visibleEvents, visibleMeeting, visibleMission, withoutPhrases } from '../../services/playerView';
 import { GamePhase } from '../../../domain/enums';
 import { SimulationEventProps } from '../../../domain/entities';
 
@@ -40,7 +40,7 @@ export class GetSeasonHistoryUseCase implements IUseCase<SeasonIdInput, SeasonHi
       history.push({
         day: day.toJSON(),
         phases: phases.map((p) => p.toJSON()),
-        missions: missions.map((m) => ({ ...m.toJSON(), prizeEarned: prizeByMission.get(m.id) ?? 0 })),
+        missions: missions.map((m) => ({ ...visibleMission(m.toJSON(), viewer), prizeEarned: prizeByMission.get(m.id) ?? 0 })),
         roundTables: roundTables.map((rt) => ({
           ...rt.toJSON(),
           revealedRole: rt.banishedPlayerId && !viewer.hiddenRoles.includes(rt.banishedPlayerId) ? roleById.get(rt.banishedPlayerId) ?? null : null,

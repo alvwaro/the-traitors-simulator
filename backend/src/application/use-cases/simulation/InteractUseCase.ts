@@ -28,9 +28,14 @@ export class InteractUseCase implements IUseCase<InteractInput, GameStateOutput>
       }
       if (!view.allowedActions.includes(input.action)) throw new DomainError('Não dá para falar disso agora');
 
-      const present = view.towerTalk ? active.filter(isTraitor) : active;
+      // Com os cômodos do castelo, o jogador primeiro escolhe aonde ir e só fala com quem está lá.
+      if (view.rooms && !view.rooms.currentId) throw new DomainError('Escolha primeiro um cômodo do castelo');
+      const here = view.rooms ? new Set(view.rooms.hereIds) : undefined;
+      let present = view.towerTalk ? active.filter(isTraitor) : active;
+      if (here) present = present.filter((p) => p.id === human.id || here.has(p.id));
       const target = present.find((p) => p.id === input.targetId);
       if (!target || target.id === human.id) {
+        if (here) throw new DomainError('Essa pessoa não está no cômodo onde você está');
         throw new DomainError(view.towerTalk ? 'Na torre, só dá para falar com os outros traidores' : 'Escolha alguém que está no castelo');
       }
       const subject = this.subjectOf(input, turn, target, towerAction);
@@ -51,6 +56,9 @@ export class InteractUseCase implements IUseCase<InteractInput, GameStateOutput>
         memory: turn.memory,
         dungeonIds: view.dungeonIds,
         chaos: season.chaos / 100,
+        room: view.rooms?.currentId ?? undefined,
+        allianceId: input.action === 'ALLIANCE' ? (input.allianceId ?? null) : undefined,
+        gossip: turn.flags,
       });
       return saveHumanTurn(repos, turn, events);
     });

@@ -13,6 +13,7 @@ import {
 import { RelationshipProps, Standing } from '../../domain/simulation';
 import { EndgameChoice, GamePhase, PlayerRole, PlayerStatus } from '../../domain/enums';
 import { HumanAction } from '../../domain/simulation/humanActions';
+import type { RoomId } from '@traitors/shared';
 
 export interface GameStateOutput {
   season: SeasonProps;
@@ -26,14 +27,42 @@ export interface GameStateOutput {
   activePlayers: PlayerProps[];
   eliminatedPlayers: PlayerProps[];
   winners: SeasonWinnerProps[];
+  /** O que hoje toma o lugar desta fase: o jantar do veneno (torre) ou o Círculo de Fogo (mesa redonda). */
+  special: 'DINNER' | 'FIRE_CIRCLE' | null;
   /** Modo Jogador: a situação do usuário (null nos outros modos). */
+  /** O momento do dia nas temporadas simuladas (null na manual, antes do início e no fim). */
+  moment: DayMoment | null;
   player: PlayerView | null;
   /** Temporada manual: há um registro para desfazer (ou uma fase anterior para onde voltar). */
   canGoBack: boolean;
 }
 
 /** O que o jogador humano precisa decidir para a fase atual andar. */
-export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE';
+export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON';
+
+/**
+ * Um momento do dia nas temporadas simuladas (ver moments.ts): "Manhã no Castelo"..., o botão de seguir para a segunda
+ * parte da fase ("Ir para a mesa redonda"), o texto do "Continuar", desde qual acontecimento da fase a tela mostra
+ * (sequência), a trilha do dia e o que vem depois.
+ */
+export interface DayMoment {
+  key: string;
+  label: string;
+  next: string | null;
+  continueLabel: string | null;
+  since: number;
+  steps: { key: string; label: string }[];
+  following: string | null;
+}
+
+/** Um cômodo aberto na escolha do jogador; com as dicas ligadas, quantos estão lá e uma voz que dá para reconhecer. */
+export interface RoomChoice {
+  id: RoomId;
+  /** Quantas pessoas estão lá (null sem dicas). */
+  count: number | null;
+  /** A voz reconhecida da porta (null sem dicas). */
+  voiceId: string | null;
+}
 
 export interface PlayerView {
   playerId: string;
@@ -53,19 +82,19 @@ export interface PlayerView {
   /** O que dá para dizer neste momento (na chegada, só primeiras impressões; na torre, só o plano da noite). */
   allowedActions: string[];
   need: PlayerNeed | null;
-  /** Missão interativa parada: a pergunta da vez e o que já aconteceu na missão até ela. */
+  /** Cena interativa parada (missão, jantar ou Círculo de Fogo): a pergunta da vez e o que já aconteceu até ela. */
   mission: { prompt: string; playerIds: string[]; options: { id: string; label: string; playerId?: string }[]; preview: { kind: string; tone: string | null; text: string; playerIds: string[] }[] } | null;
   pendingOffer: { ultimatum: boolean } | null;
   canRecruit: boolean;
   canUltimatum: boolean;
   fellowTraitorIds: string[];
-  /** Condenados da masmorra desta noite (só para traidores). */
+  /** Os únicos que podem morrer esta noite: masmorra, Círculo de Fogo... (só para traidores). */
   dungeonIds: string[];
   /** Na torre: o que cada parceiro pretende e por quê. */
   towerIntents: TowerIntent[];
   /** Acusações/defesas que o tempo provou certas ou erradas (vira credibilidade). */
   record: { hits: number; misses: number };
-  /** Empate na votação: em quem dá para votar na revotação (sem o próprio jogador). */
+  /** Empate na votação: em quem dá para votar na revotação (quem empatou não vota). */
   tiedIds: string[];
   /** Reta final: 'TABLE' = a última mesa redonda (voto simples); 'FIRE' = o Fogo da Verdade. */
   finalStage: 'TABLE' | 'FIRE' | null;
@@ -75,12 +104,28 @@ export interface PlayerView {
   seer: { guestId: string; role: PlayerRole; announced: boolean } | null;
   /** Noite dos caixões (traidor): escolha três nomes e qual caixão será pregado. */
   coffinNight: boolean;
-  /** Convites para aliança esperando resposta neste momento (quem convidou, para qual aliança e quem já está nela). */
-  invites: { fromId: string; groupId: string | null; memberIds: string[] }[];
+  /**
+   * Convites esperando resposta neste momento: para aliança (quem convidou, para qual aliança e quem já está nela)
+   * ou para votar junto na mesa de hoje (em quem).
+   */
+  invites: { kind: 'ALLIANCE' | 'VOTE'; fromId: string; groupId: string | null; memberIds: string[]; targetId?: string }[];
   /** As alianças do jogador, cada uma um grupo (sem ele na lista). */
   alliances: { id: string; memberIds: string[] }[];
   /** Todos os aliados, somando as alianças. */
   allyIds: string[];
+  /** O momento do dia em que o jogador está (cada um é uma tela). */
+  moment: DayMoment | null;
+  /** Baús do Acaso com você entre os empatados: quantos baús há e quais já têm dono (a ordem é a das cores). */
+  chestPick: { total: number; taken: { chest: number; playerId: string }[] } | null;
+  /** Poder do Perdão nas suas mãos: o mais votado, que você pode perdoar. */
+  pardon: { targetId: string } | null;
+  /** Hoje você tem o Poder do Perdão (ganhou nos espantalhos e a mesa ainda não aconteceu). */
+  holdsPardon: boolean;
+  /**
+   * Cômodos do castelo (se a temporada tiver): os abertos, onde você está, quem está com você e quantas
+   * trocas de cômodo ainda restam neste momento. null fora dos momentos de conversa (e na torre).
+   */
+  rooms: { open: RoomChoice[]; currentId: RoomId | null; hereIds: string[]; movesLeft: number } | null;
 }
 
 /** Modo Jogador: resposta a um convite para aliança. */
@@ -89,6 +134,8 @@ export interface AnswerInviteInput {
   inviterId: string;
   /** A aliança do convite (null = aliança nova a dois). */
   groupId?: string | null;
+  /** Convite para aliança (padrão) ou para votar junto na mesa de hoje. */
+  kind?: 'ALLIANCE' | 'VOTE';
   accept: boolean;
 }
 
@@ -111,7 +158,7 @@ export interface RegisterMissionInput {
   prizeEarned: number;
   prizeAvailable?: number | null;
   shieldedPlayerIds: string[];
-  /** Escudos (dentre os de shieldedPlayerIds) que ficam escondidos, aparecendo como "?". */
+  /** Escudos (dentre os de shieldedPlayerIds) que ficam escondidos: aparecem como "?" ou, na simulação, foram guardados em segredo. */
   hiddenShieldPlayerIds?: string[];
   /** Simulação: os escudos desta missão ficaram misteriosos. */
   shieldsHidden?: boolean;
@@ -127,15 +174,32 @@ export interface VoteInput {
   round?: number; // 2+ = revotação por empate
 }
 
+/**
+ * Um dos Baús do Acaso, já aberto: o número do baú (0 = cinza-azulado, 1 = vinho... na ordem das cores),
+ * quem ficou com ele e se estava vazio. Quem abriu o vazio é o banido.
+ */
+export interface ChestInput {
+  chest: number;
+  playerId: string;
+  empty: boolean;
+}
+
 export interface RegisterRoundTableInput {
   seasonId: string;
-  banishedPlayerId: string;
+  /** Quem foi banido (null só quando o Poder do Perdão salvou o mais votado: veja pardonedPlayerId). */
+  banishedPlayerId: string | null;
+  /** Poder do Perdão (simulação): o mais votado foi perdoado e ninguém sai nesta mesa. */
+  pardonedPlayerId?: string | null;
   votes?: VoteInput[]; // opcional: dá pra registrar só o banido
+  /** Empate que persistiu na revotação, decidido pelos Baús do Acaso. */
+  chests?: ChestInput[];
+  /** False: o banido sai sem revelar se era Traidor(a) ou Fiel (o papel só aparece no fim do jogo). Padrão: revela. */
+  revealRole?: boolean;
   notes?: string | null;
 }
 
 export interface RoundTableOutput extends RoundTableProps {
-  /** Papel revelado do banido. */
+  /** Papel revelado do banido (null quando ninguém saiu ou quando ele saiu sem revelar). */
   revealedRole: PlayerRole | null;
 }
 
@@ -158,6 +222,10 @@ export interface RegisterEndgameRoundTableInput {
   // Se não for unânime em END_GAME, há novo banimento:
   banishedPlayerId?: string | null;
   votes?: VoteInput[];
+  /** Empate que persistiu na revotação do banimento, decidido pelos Baús do Acaso. */
+  chests?: ChestInput[];
+  /** False: o banido sai sem revelar o papel (só aparece no fim do jogo). Padrão: revela. */
+  revealRole?: boolean;
   notes?: string | null;
 }
 
@@ -209,6 +277,10 @@ export interface HumanDecision {
   coffinIds?: string[] | null;
   /** Missão interativa: a opção escolhida para a pergunta da vez. */
   missionAnswer?: string | null;
+  /** Baús do Acaso com o jogador entre os empatados: o baú que ele escolhe (pela ordem das cores). */
+  chest?: number | null;
+  /** Poder do Perdão nas mãos do jogador: perdoar o(a) mais votado(a) (true) ou deixar o banimento seguir (false). */
+  pardon?: boolean | null;
 }
 
 export interface InteractInput {
@@ -217,6 +289,14 @@ export interface InteractInput {
   action: HumanAction;
   /** De quem se fala (convencer, perguntar sobre, torre). */
   subjectId?: string | null;
+  /** Aliança: para qual das suas alianças chamar (null = uma aliança nova, só vocês dois). */
+  allianceId?: string | null;
+}
+
+/** Modo Jogador com cômodos: o cômodo aonde o jogador vai. */
+export interface EnterRoomInput {
+  seasonId: string;
+  roomId: RoomId;
 }
 
 /** O que um parceiro traidor quer fazer esta noite (visto na torre pelo jogador traidor). */

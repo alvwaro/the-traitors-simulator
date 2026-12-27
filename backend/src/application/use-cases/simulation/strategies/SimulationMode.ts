@@ -8,6 +8,8 @@ import {
   HumanTowerChoice,
   MeetingDecision,
   murdersOver,
+  PendingChests,
+  PendingPardon,
   RelationshipMatrix,
   SeerAnnouncement,
   seerDinnerTonight,
@@ -30,7 +32,7 @@ export interface SimulationMode {
   /** Antes de simular a fase: o que muda só neste modo. */
   prepare(engine: SimulationEngine, matrix: RelationshipMatrix, day: Day, phase: GamePhase): void;
   vote(decision: HumanDecision): string | undefined;
-  /** Voto na revotação de um empate (só entre os empatados). */
+  /** Voto na revotação de um empate (só nos empatados; quem empatou não vota). */
   revote(decision: HumanDecision, tiedIds: readonly string[]): string | undefined;
   finalChoice(decision: HumanDecision): HumanEndgameChoice | undefined;
   towerChoice(repos: Repositories, season: Season, day: Day, decision: HumanDecision): Promise<HumanTowerChoice | undefined>;
@@ -39,6 +41,10 @@ export interface SimulationMode {
   seerGuest(flags: SimulationFlags, day: Day, decision: HumanDecision): string | undefined;
   /** Vidente humano, no café: o que conta ao castelo. */
   seerAnnouncement(decision: HumanDecision): SeerAnnouncement | undefined;
+  /** Baús do Acaso esperando o jogador: o baú que ele escolheu (precisa estar livre). */
+  chest(decision: HumanDecision, pending: PendingChests | undefined): number | undefined;
+  /** Poder do Perdão nas mãos do jogador: perdoar ou deixar o banimento seguir. */
+  pardon(decision: HumanDecision, pending: PendingPardon | undefined): boolean | undefined;
 }
 
 export class AutomaticMode implements SimulationMode {
@@ -63,6 +69,12 @@ export class AutomaticMode implements SimulationMode {
     return undefined;
   }
   seerAnnouncement(): undefined {
+    return undefined;
+  }
+  chest(): undefined {
+    return undefined;
+  }
+  pardon(): undefined {
     return undefined;
   }
 }
@@ -122,6 +134,22 @@ export class PlayerMode implements SimulationMode {
     return choice === 'TRUTH' || choice === 'LIE' || choice === 'SECRET' ? choice : undefined;
   }
 
+  chest(decision: HumanDecision, pending: PendingChests | undefined): number | undefined {
+    if (!this.playing || !pending) return undefined;
+    const chest = decision.chest;
+    const taken = new Set(pending.picks.map((p) => p.chest));
+    if (chest === null || chest === undefined || !Number.isInteger(chest) || chest < 0 || chest >= pending.order.length || taken.has(chest)) {
+      throw new DomainError('Baús do Acaso: escolha um dos baús que ainda estão livres');
+    }
+    return chest;
+  }
+
+  pardon(decision: HumanDecision, pending: PendingPardon | undefined): boolean | undefined {
+    if (!this.playing || !pending) return undefined;
+    if (typeof decision.pardon !== 'boolean') throw new DomainError('Poder do Perdão: perdoe ou deixe o banimento seguir');
+    return decision.pardon;
+  }
+
   async towerChoice(repos: Repositories, season: Season, day: Day, decision: HumanDecision): Promise<HumanTowerChoice | undefined> {
     if (!this.playing || !this.human.isTraitor()) return undefined;
     // Na reta final não há mais assassinatos, nem na noite em que a missão fechou a torre.
@@ -145,7 +173,7 @@ export class PlayerMode implements SimulationMode {
     }
     if (!faithful(decision.murderTargetId)) throw new DomainError('Escolha um fiel para assassinar');
     if (view?.dungeonIds.length && !view.dungeonIds.includes(decision.murderTargetId!)) {
-      throw new DomainError('Esta noite só é possível matar um dos condenados da masmorra');
+      throw new DomainError('Esta noite só é possível matar quem a missão deixou em perigo');
     }
     if (view?.coffinNight) {
       const ids = [...new Set(decision.coffinIds ?? [])];

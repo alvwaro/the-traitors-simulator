@@ -69,6 +69,8 @@ import { RegisterPrizeAdjustmentUseCase } from '../application/use-cases/season/
 import { SaveSeasonAsCastUseCase } from '../application/use-cases/season/SaveSeasonAsCastUseCase';
 import { UpdateSeasonUseCase } from '../application/use-cases/season/UpdateSeasonUseCase';
 import { AnswerInviteUseCase } from '../application/use-cases/simulation/AnswerInviteUseCase';
+import { EnterRoomUseCase } from '../application/use-cases/simulation/EnterRoomUseCase';
+import { NextMomentUseCase } from '../application/use-cases/simulation/NextMomentUseCase';
 import { GetRelationshipsUseCase } from '../application/use-cases/simulation/GetRelationshipsUseCase';
 import { InteractUseCase } from '../application/use-cases/simulation/InteractUseCase';
 import { RegenerateRelationshipsUseCase } from '../application/use-cases/simulation/RegenerateRelationshipsUseCase';
@@ -200,6 +202,8 @@ export function buildContainer(overrides: ContainerOverrides = {}): Container {
       simulate: new SimulatePhaseUseCase(uow, recorders),
       interact: new InteractUseCase(uow),
       answerInvite: new AnswerInviteUseCase(uow),
+      enterRoom: new EnterRoomUseCase(uow),
+      nextMoment: new NextMomentUseCase(uow),
       relationships: new GetRelationshipsUseCase(repos),
       updateRelationship: new UpdateRelationshipUseCase(uow),
       regenerate: new RegenerateRelationshipsUseCase(uow),

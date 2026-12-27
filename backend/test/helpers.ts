@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { dynamicsFrom, type DynamicKey, type DynamicsInput, type MissionPool } from '@traitors/shared';
 import { buildApp } from '../src/main/app';
 import { pool } from '../src/infrastructure/database/connection';
 
@@ -36,6 +37,11 @@ export async function createCharacters(agent: Agent, names: string[]): Promise<s
   const ids: string[] = [];
   for (const name of names) ids.push(ok<{ id: string }>(await agent.post('/api/characters').send({ name }), 201).id);
   return ids;
+}
+
+/** As dinâmicas de uma temporada do programa, com outras a mais ou, com `false`, a menos. */
+export function dynamicsWith(changes: { [K in DynamicKey]?: DynamicsInput[K] | false }, pool: MissionPool = 'US_S3'): DynamicsInput {
+  return Object.fromEntries(Object.entries({ ...dynamicsFrom(pool), ...changes }).filter(([, settings]) => settings));
 }
 
 /** Temporada pronta para começar, com `size` personagens avulsos. */

@@ -5,6 +5,8 @@ import { GameStateOutput } from '../dtos/GameDTOs';
 import { Repositories } from '../ports/IUnitOfWork';
 import { requireSeason } from './gameGuards';
 import { pendingRequirement } from './phaseRequirements';
+import { watchView } from './moments';
+import { phaseProgress, specialNow } from './progress';
 import { buildPlayerView, maskPlayer, viewerOf } from './playerView';
 
 /** Monta a "foto" atual da temporada que o front usa para renderizar a tela. */
@@ -25,18 +27,25 @@ export async function readGameState(repos: Repositories, seasonId: string): Prom
   const viewer = viewerOf(season, players, day?.id ?? null);
   const shown = players.map((p) => maskPlayer(p.toJSON(), viewer));
   const seasonJson = season.toJSON();
+  const phase = season.currentPhase;
+  const special = specialNow(season, season.currentDay ?? 0, phase, players);
+  const progress = day && phase ? await phaseProgress(repos, season, day, phase, players) : null;
+  const player = await buildPlayerView(repos, season, players, day);
+  const lastDay = season.isEndgame() || phase === GamePhase.ENDGAME_ROUND_TABLE;
   return {
     // A memória da simulação pode revelar reviravoltas (ex.: veneno armado); o participante não vê.
     season: viewer.hide ? { ...seasonJson, simState: {} } : seasonJson,
     day: season.currentDay,
     phase: season.currentPhase,
     pendingRequirement: pending,
-    phaseSimulated: !!day && !!season.currentPhase && (await repos.simulationEvents.existsFor(day.id, season.currentPhase)),
+    phaseSimulated: season.isAutomatic() && !!progress?.told,
     prizePot,
     activePlayers: shown.filter((p) => p.status === PlayerStatus.ACTIVE),
     eliminatedPlayers: shown.filter((p) => p.status !== PlayerStatus.ACTIVE),
     winners: winners.map((w) => w.toJSON()),
-    player: await buildPlayerView(repos, season, players, day),
+    special,
+    moment: progress?.watched && day && season.isInProgress() ? watchView(progress.watched, day.number, lastDay, special) : (player?.moment ?? null),
+    player,
     canGoBack: await canGoBack(repos, season),
   };
 }
