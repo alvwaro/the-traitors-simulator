@@ -41,6 +41,7 @@ import { pickLine } from './dialogue/lines';
 import { APPROACH_TOO_NICE } from './dialogue/replies-wary';
 import { tokenList } from './tokens';
 import { isTraitor, SimPlayer, wariness } from './traits';
+import { Feud, pactTarget } from './pacts';
 
 /** A última mesa redonda (fica gravada na temporada para as conversas do dia seguinte). */
 export interface LastTable {
@@ -74,6 +75,10 @@ export interface ApproachInput {
   /** Assassinado(a) desta noite (café da manhã). */
   victim?: SimPlayer;
   chaos?: number;
+  /** Inimizades mortais (pesam no voto que alguém quer combinar com o jogador). */
+  feuds?: readonly Feud[];
+  /** Há mesa redonda hoje (no dia do Círculo de Fogo não há voto a combinar). */
+  tableTonight?: boolean;
 }
 
 export interface ApproachResult {
@@ -118,11 +123,11 @@ type Feeling = ReturnType<RelationshipMatrix['get']>;
 
 /**
  * Strategy: cada regra olha a situação e propõe conversas (candidatas). A chegada tem poucas
- * (ninguém sabe nada do jogo); nos outros momentos, todas valem.
+ * (ninguém sabe nada do jogo, e aliança só depois da escolha dos Traidores); nos outros momentos, todas valem.
  */
 type ApproachRule = (ctx: ApproachContext) => void;
 
-const ARRIVAL_RULES: readonly ApproachRule[] = [inviteRule, impressionRule, (ctx) => rumorRule(ctx, 0.6)];
+const ARRIVAL_RULES: readonly ApproachRule[] = [impressionRule, (ctx) => rumorRule(ctx, 0.6)];
 const GAME_RULES: readonly ApproachRule[] = [
   inviteRule,
   gossipRule,
@@ -135,6 +140,7 @@ const GAME_RULES: readonly ApproachRule[] = [
   allyRule,
   partnerRule,
   tooNiceRule,
+  votePactRule,
   (ctx) => rumorRule(ctx, 1),
 ];
 
@@ -197,7 +203,7 @@ function inviteRule(ctx: ApproachContext): void {
   const { input, npcs, toHuman, add } = ctx;
   const { matrix, human, memory } = input;
   const book = input.alliances;
-  if (!book.canJoin(human.id)) return;
+  // O jogador não tem limite de alianças (ninguém sabe quantas ele tem: são secretas).
   const invitedNow = (memory.invites ?? []).filter((i) => i.day === input.day && i.phase === input.phase);
   const inviteScore = (npc: SimPlayer) => {
     const f = toHuman(npc);
@@ -230,6 +236,34 @@ function inviteTo(ctx: ApproachContext, npc: SimPlayer, groupId: string | null, 
     ctx.invites.push({ fromId: npc.id, groupId, memberIds: [npc.id, ...others.map((p) => p.id)], day: input.day, phase: input.phase });
   };
 }
+
+/**
+ * Voto combinado: depois da missão, quem tem um alvo forte para a mesa de hoje (e confia no jogador) chama
+ * para votar junto. Se o jogador aceitar, os dois votam juntos (ou quem furar é notado).
+ */
+export function votePactRule({ input, npcs, toHuman, add, say, invites }: ApproachContext): void {
+  const { matrix, human, memory, day, moment } = input;
+  if (moment !== 'MISSION' || input.tableTonight === false || memory.votePledge?.day === day || (memory.invites ?? []).some((i) => i.kind === 'VOTE' && i.day === day)) return;
+  for (const npc of npcs) {
+    const f = toHuman(npc);
+    if (f.trust < 55 || f.liking < 50 || f.hatred >= 35) continue;
+    const plan = pactTarget(matrix, npc, npcs, input.feuds ?? []);
+    if (!plan || matrix.isAllied(human.id, plan.target.id)) continue;
+    const target = plan.target;
+    add('votePact', npc, plan.strength * 0.6 + f.trust * 0.2, () => {
+      say(pickOne(input.rng, VOTE_PROPOSALS)!, PhraseTone.STRATEGY, [npc, human, target]);
+      invites.push({ kind: 'VOTE', fromId: npc.id, groupId: null, memberIds: [npc.id], targetId: target.id, day, phase: input.phase });
+    });
+  }
+}
+
+/** Como alguém chama o jogador para votar junto ({user} chama, {user1} é o jogador, {user2} é o alvo). */
+export const VOTE_PROPOSALS: readonly string[] = [
+  '{user} puxou {user1} de lado: "Hoje à noite, o meu voto é {user2}. Tá comigo?"',
+  '{user} chegou perto de {user1}: "Eu não confio em {user2}. Se a gente votar junto, sai hoje."',
+  '{user} cochichou para {user1}: "Tô juntando votos em {user2}. Posso contar com você?"',
+  '{user} olhou para {user2} do outro lado e depois para {user1}: "É hoje. Vota comigo?"',
+];
 
 /** Primeiras impressões (na chegada ninguém sabe nada do jogo). */
 function impressionRule({ input, npcs, toHuman, add, say, pick }: ApproachContext): void {

@@ -29,7 +29,8 @@ export class DayPhase {
   }
 
   end(): void {
-    this.props.endedAt ??= new Date();
+    // O relógio da máquina pode ser acertado para trás no meio da fase: ela nunca termina antes de começar.
+    this.props.endedAt ??= new Date(Math.max(Date.now(), this.props.startedAt.getTime()));
   }
 
   /** A fase volta a ser a atual (o usuário retornou a ela). */

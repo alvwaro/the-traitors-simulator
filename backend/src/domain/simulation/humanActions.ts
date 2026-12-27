@@ -1,11 +1,12 @@
-import { ARRIVAL_ACTIONS, HUMAN_ACTIONS, HumanAction, TOWER_ACTIONS } from '@traitors/shared';
+import { ARRIVAL_ACTIONS, castleRoom, HUMAN_ACTIONS, HumanAction, RoomId, TOWER_ACTIONS } from '@traitors/shared';
 import { GamePhase, PhraseTone, SimulationEventKind } from '../enums';
 import { surprises } from './chaos';
 import { MurderReason, publicSuspicion, traitorPreference } from './decisions';
 import { NarratedEvent } from './narration';
 import { RelationshipMatrix } from './RelationshipMatrix';
 import { chance, clamp, gameRng, pickOne, Rng, shuffle } from './random';
-import { AllianceBook, MAX_ALLIANCE, MAX_ALLIANCES_PER_PLAYER } from './alliances';
+import { AllianceBook, MAX_ALLIANCE } from './alliances';
+import { GossipStore, idsFor, recordRumor, RumorKind } from './gossip';
 import { Moment, pickLine } from './dialogue/lines';
 import { SAY_ACCUSE, SAY_INSULT, SAY_SUSPECT } from './dialogue/player-attack';
 import { SAY_ALLIANCE, SAY_DEFEND, SAY_JOKE, SAY_PRAISE, SAY_TRUST } from './dialogue/player-support';
@@ -68,6 +69,16 @@ export interface HumanMemory {
   talkedOn?: Record<string, number>;
   /** Fama de bonzinho(a): gentilezas seguidas sem tomar partido (esfria um pouco a cada dia). */
   kindness?: number;
+  /** Cômodos do castelo: onde o jogador está neste momento e quantas vezes já trocou de cômodo. */
+  room?: { day: number; phase: GamePhase; roomId: RoomId; moves: number };
+  /**
+   * Cômodos do castelo: a segunda parte da fase (a manhã depois da chegada; a mesa redonda depois da tarde no
+   * castelo; a torre depois da noite no castelo). `offset` = conversas já usadas antes dela; `since` = a sequência
+   * do último acontecimento da fase antes dela (a tela do momento mostra só o que veio depois).
+   */
+  stage?: { day: number; phase: GamePhase; name: 'MORNING' | 'TABLE' | 'TOWER'; offset: number; since: number };
+  /** Voto combinado com alguém para a mesa de hoje (o jogador aceitou o convite). */
+  votePledge?: { day: number; leaderId: string; targetId: string };
 }
 
 /** Gentilezas que somam na fama de bonzinho(a); acusar e provocar tiram. */
@@ -78,6 +89,10 @@ export const TOO_NICE = 3;
 
 /** Um personagem chamou o jogador para a aliança dele(a). */
 export interface HumanInvite {
+  /** Aliança (padrão) ou voto combinado para a mesa de hoje. */
+  kind?: 'ALLIANCE' | 'VOTE';
+  /** Voto combinado: em quem. */
+  targetId?: string;
   fromId: string;
   /** A aliança para a qual o jogador foi chamado; null = uma aliança nova, só com quem convidou. */
   groupId: string | null;
@@ -109,6 +124,12 @@ export interface HumanActionInput {
   chaos?: number;
   /** As alianças da temporada (a mesma pessoa pode estar em várias). */
   alliances: AllianceBook;
+  /** Cômodos do castelo: onde a conversa acontece (só quem está ali ouve, e todos ali ouvem). */
+  room?: RoomId;
+  /** Aliança: para qual das suas alianças chamar (null/ausente = uma aliança nova, só vocês dois). */
+  allianceId?: string | null;
+  /** Onde guardar o que foi dito (vira fofoca: quem ouviu pode contar depois). */
+  gossip?: GossipStore;
 }
 
 type Mood = 'good' | 'neutral' | 'bad';
@@ -183,6 +204,16 @@ function specialSay(input: HumanActionInput, pressure: number): string | null {
   return null;
 }
 
+/** Chamar alguém para uma aliança que já existe (com outras pessoas): a fala não é "você e eu". */
+function groupInviteSay({ action, allianceId, rng }: HumanActionInput): string | null {
+  if (action !== 'ALLIANCE' || !allianceId) return null;
+  return pickOne(rng, [
+    '{user} chamou {user1} num canto: "Tem lugar para você no nosso grupo. A gente se protege na mesa."',
+    '{user} baixou a voz para {user1}: "Somos poucos, mas somos fiéis uns aos outros. Quer entrar?"',
+    '{user} fez o convite a {user1}: "A nossa aliança precisa de alguém como você."',
+  ])!;
+}
+
 /** "O que você acha de...": o nível da resposta segue a confiança real (ou a mentira do traidor). */
 function opinionLevel(trust: number): keyof typeof REPLY_OPINION {
   if (trust >= 75) return 'certain';
@@ -219,11 +250,44 @@ export function performHumanAction(input: HumanActionInput): NarratedEvent[] {
   rememberKindness(input);
   // Fala do jogador; depois, o efeito da ação (Command: um handler por ação), a desconfiança de
   // quem acha tanta gentileza estranha e a reação da sala.
-  talk.say(specialSay(input, talk.pressure) ?? talk.pick(SAYS[input.action]), toneOf(input.action));
+  talk.say(groupInviteSay(input) ?? specialSay(input, talk.pressure) ?? talk.pick(SAYS[input.action]), toneOf(input.action));
   ACTION_HANDLERS[input.action](talk);
   talk.tooNice();
   talk.roomReaction();
+  rememberWhatWasSaid(input, talk.hearers);
   return talk.events;
+}
+
+/** O que o jogador falou de alguém vira fofoca: o tipo da fala e de quem se falou. */
+const SAID_ABOUT: Partial<Record<HumanAction, { kind: RumorKind; about: 'target' | 'subject' }>> = {
+  ACCUSE: { kind: 'ACCUSE', about: 'target' },
+  SUSPECT: { kind: 'SUSPECT', about: 'target' },
+  INSULT: { kind: 'INSULT', about: 'target' },
+  DEFEND: { kind: 'DEFEND', about: 'target' },
+  PRAISE: { kind: 'PRAISE', about: 'target' },
+  PERSUADE_GUILTY: { kind: 'ACCUSE', about: 'subject' },
+  PERSUADE_INNOCENT: { kind: 'DEFEND', about: 'subject' },
+};
+
+/**
+ * Guarda a fala do jogador como fofoca: quem ouviu sabe; o citado, se não estava ali, só fica sabendo
+ * quando alguém contar (com os cômodos, o que se diz na cozinha não chega à biblioteca na hora).
+ */
+function rememberWhatWasSaid(input: HumanActionInput, hearers: readonly SimPlayer[]): void {
+  const said = SAID_ABOUT[input.action];
+  const about = said?.about === 'subject' ? input.subject : input.target;
+  if (!said || !about || !input.gossip) return;
+  const witnesses = [input.target, ...hearers].filter((p) => p.id !== about.id);
+  recordRumor(input.gossip, {
+    day: input.day,
+    phase: input.phase,
+    ...(input.room && { room: input.room }),
+    speakerId: input.human.id,
+    aboutId: about.id,
+    kind: said.kind,
+    witnessIds: [...new Set(witnesses.map((p) => p.id))],
+    knownBy: [...new Set([input.human.id, input.target.id, ...hearers.map((p) => p.id)])],
+  });
 }
 
 /** Fama de bonzinho(a): cada gentileza soma; tomar partido (acusar, provocar) apaga boa parte. Na chegada não conta. */
@@ -267,7 +331,7 @@ class Conversation {
     // Ninguém compra a palavra de um desconhecido de primeira; acertos e erros passados pesam.
     this.record = clamp(1 + 0.12 * (memory.hits ?? 0) - 0.22 * (memory.misses ?? 0), 0.4, 1.7);
     const others = present.filter((p) => p.id !== human.id && p.id !== target.id);
-    this.hearers = whoHears(action, input.phase, others, rng);
+    this.hearers = whoHears(action, input.phase, others, rng, !!input.room);
   }
 
   /** Quanto o alvo reage a uma afronta (temperamento e rancor). */
@@ -378,7 +442,8 @@ class Conversation {
     if (moved.length) parts.push(`${names(moved)} ${moved.length > 1 ? 'pareceram concordar' : 'pareceu concordar'}`);
     if (this.upset.length) parts.push(`${names(this.upset)} ${this.upset.length > 1 ? 'fecharam' : 'fechou'} a cara para você`);
     if (this.pleased.length) parts.push(`${names(this.pleased)} ${this.pleased.length > 1 ? 'gostaram' : 'gostou'} de ouvir isso`);
-    this.events.push({ kind: SimulationEventKind.REACTION, tone: null, text: `No salão: ${parts.join('; ')}.`, playerIds: cast.map((p) => p.id) });
+    const where = this.input.room ? castleRoom(this.input.room).at : 'no salão';
+    this.events.push({ kind: SimulationEventKind.REACTION, tone: null, text: `${where.charAt(0).toUpperCase()}${where.slice(1)}: ${parts.join('; ')}.`, playerIds: cast.map((p) => p.id) });
   }
 
   private emit(kind: SimulationEventKind, tone: PhraseTone | null, text: string, cast: Cast): void {
@@ -484,22 +549,38 @@ function joke(talk: Conversation): void {
   talk.reply(talk.pick(REPLY_JOKE[jokeMood(lands, talk.mood())]), PhraseTone.HUMOR);
 }
 
-/** Cada aliança é um grupo próprio: propor aliança a alguém cria uma nova, só de vocês dois. */
+/**
+ * Aliança: o jogador escolhe chamar a pessoa para uma aliança nova, só os dois, ou para uma das alianças dele
+ * (com os outros membros). Não há limite de alianças para o jogador: elas são secretas, ninguém conta quantas
+ * ele tem. Para entrar num grupo, pesa também o que a pessoa acha de quem já está nele, e quem do grupo não
+ * gosta dela estranha o convite.
+ */
 function proposeAlliance(talk: Conversation): void {
-  const { rng, matrix, human, target, alliances } = talk.input;
-  if (matrix.isAllied(human.id, target.id)) return talk.reply(talk.pick(ALLIANCE_ALREADY));
-  if (!alliances.canJoin(human.id)) {
-    return talk.reply(chance(rng, 0.5) ? `{user} riu: "Você já está em ${MAX_ALLIANCES_PER_PLAYER} alianças, {user1}. Dá conta de mais uma?"` : talk.pick(ALLIANCE_FULL));
+  const { rng, matrix, human, target, alliances, allianceId } = talk.input;
+  const group = allianceId ? alliances.get(allianceId) : undefined;
+  if (allianceId && (!group || !group.memberIds.includes(human.id))) return talk.reply(talk.pick(ALLIANCE_ALREADY));
+  if (group?.memberIds.includes(target.id) || (!group && alliances.shared(human.id, target.id).some((g) => g.memberIds.length === 2))) {
+    return talk.reply(talk.pick(ALLIANCE_ALREADY));
   }
-  if (!alliances.canJoin(target.id)) return talk.reply(talk.pick(ALLIANCE_FULL));
+  if (group && group.memberIds.length >= MAX_ALLIANCE) return talk.reply(talk.pick(ALLIANCE_FULL));
+  const members = (group?.memberIds ?? []).filter((id) => id !== human.id);
   const f = matrix.get(target.id, human.id);
   // Traidores adoram um fiel aliado: é escudo humano na mesa redonda.
   const shieldBonus = isTraitor(target) && !isTraitor(human) ? 0.2 : 0;
-  const odds = clamp((f.trust / 100) * (0.35 + target.traits.loyalty / 100) + shieldBonus - f.hatred / 180, 0.05, 0.9);
+  // O que a pessoa acha de quem já está no grupo.
+  const company = members.length ? members.reduce((sum, id) => sum + (matrix.get(target.id, id).trust - matrix.get(target.id, id).hatred - 40), 0) / members.length / 200 : 0;
+  const odds = clamp((f.trust / 100) * (0.35 + target.traits.loyalty / 100) + shieldBonus + company - f.hatred / 180, 0.05, 0.9);
   const probability = surprises(rng, talk.input.chaos ?? 0, target) ? 0.5 : odds;
-  if (chance(rng, probability) && alliances.create([human.id, target.id])) {
+  const joined = chance(rng, probability) && (group ? alliances.join(group.id, target.id, { unlimited: true }) : !!alliances.create([human.id, target.id], { unlimited: true }));
+  if (joined) {
     matrix.adjust(target.id, human.id, { trust: 8, liking: 5 });
     matrix.adjust(human.id, target.id, { trust: 8 });
+    for (const id of members) {
+      const view = matrix.get(id, target.id);
+      // Quem não gosta do novo membro fica de pé atrás com quem o trouxe.
+      if (view.hatred >= 50 || view.trust <= 35) matrix.adjust(id, human.id, { trust: -5, liking: -3 });
+      else matrix.adjust(id, target.id, { trust: 4 });
+    }
     return talk.reply(talk.pick(REPLY_ALLIANCE_YES), PhraseTone.ALLIANCE);
   }
   matrix.adjust(target.id, human.id, { liking: -2 });
@@ -736,13 +817,15 @@ export interface InviteAnswerInput {
 /**
  * Resposta do jogador a um convite: aceitar põe o jogador naquela aliança (ou cria uma nova a dois),
  * sem mexer nas outras alianças dele; recusar magoa quem convidou (mais se for rancoroso) e esfria o grupo.
+ * A resposta é conversa do jogador (REACTION): não gasta conversa e não entra na história do momento.
  * Devolve null quando não dá mais para entrar (aliança cheia, desfeita ou alianças demais).
  */
 export function answerInvite(input: InviteAnswerInput): NarratedEvent[] | null {
   const { matrix, alliances, invite, human, inviter, active, accept, memory } = input;
   const group = invite.groupId ? alliances.get(invite.groupId) : undefined;
   const theirs = group ? group.memberIds : [inviter.id];
-  const blocked = invite.groupId ? !group || theirs.length >= MAX_ALLIANCE || !alliances.canJoin(human.id) : !alliances.canJoin(human.id) || !alliances.canJoin(inviter.id);
+  // O jogador não tem limite de alianças (são secretas); o grupo continua com até MAX_ALLIANCE pessoas.
+  const blocked = invite.groupId ? !group || theirs.length >= MAX_ALLIANCE : false;
   if (accept && blocked) return null;
   memory.invites = (memory.invites ?? []).filter((i) => !(i.fromId === invite.fromId && i.groupId === invite.groupId));
   memory.talkedOn = { ...(memory.talkedOn ?? {}), [inviter.id]: input.day };
@@ -752,7 +835,7 @@ export function answerInvite(input: InviteAnswerInput): NarratedEvent[] | null {
     .filter((p): p is SimPlayer => !!p);
 
   if (accept) {
-    const joined = group ? alliances.join(group.id, human.id) : !!alliances.create([inviter.id, human.id]);
+    const joined = group ? alliances.join(group.id, human.id, { unlimited: true }) : !!alliances.create([inviter.id, human.id], { unlimited: true });
     if (!joined) return null;
     for (const id of theirs) {
       matrix.adjust(id, human.id, { trust: 7, liking: 4 });
@@ -761,7 +844,7 @@ export function answerInvite(input: InviteAnswerInput): NarratedEvent[] | null {
     const others = members.length ? ` Agora são ${theirs.length}, com ${tokenList(members.length, 2)}.` : '';
     return [
       {
-        kind: SimulationEventKind.ALLIANCE,
+        kind: SimulationEventKind.REACTION,
         tone: PhraseTone.ALLIANCE,
         text: `{user} aceitou o convite de {user1}.${others}`,
         playerIds: [human.id, inviter.id, ...members.map((p) => p.id)],
@@ -775,8 +858,7 @@ export function answerInvite(input: InviteAnswerInput): NarratedEvent[] | null {
   for (const m of members) matrix.adjust(m.id, human.id, { liking: -2, trust: -2 });
   const hurt = inviter.traits.grudge >= 60 || inviter.traits.volatility >= 65;
   return [
-    // Não é PLAYER: responder a um convite não gasta conversa.
-    { kind: SimulationEventKind.ALLIANCE, tone: PhraseTone.NEUTRAL, text: '{user} recusou o convite de {user1}.', playerIds: [human.id, inviter.id], isPrivate: true },
+    { kind: SimulationEventKind.REACTION, tone: PhraseTone.NEUTRAL, text: '{user} recusou o convite de {user1}.', playerIds: [human.id, inviter.id], isPrivate: true },
     {
       kind: SimulationEventKind.REACTION,
       tone: hurt ? PhraseTone.CONFLICT : PhraseTone.NEUTRAL,
@@ -795,9 +877,10 @@ export function expireInvites(matrix: RelationshipMatrix, memory: HumanMemory, h
 }
 
 /** Quem ouve o que o jogador disse: conversa particular, ninguém; mesa e missão, todos; no resto, metade. */
-function whoHears(action: HumanAction, phase: GamePhase, others: SimPlayer[], rng: Rng): SimPlayer[] {
+function whoHears(action: HumanAction, phase: GamePhase, others: SimPlayer[], rng: Rng, inRoom = false): SimPlayer[] {
   if (PRIVATE.includes(action)) return [];
-  if (PUBLIC_PHASES.includes(phase)) return others;
+  // Num cômodo, quem está ali ouve tudo (e ninguém de fora ouve nada).
+  if (inRoom || PUBLIC_PHASES.includes(phase)) return others;
   return shuffle(rng, others).slice(0, Math.ceil(others.length / 2));
 }
 
@@ -810,4 +893,22 @@ function jokeMood(lands: boolean, current: Mood): Mood {
 /** Peso para convencer contra (culpado) ou a favor (inocente). */
 function leaning(guilty: boolean, against: number, towards: number): number {
   return guilty ? against : towards;
+}
+
+/**
+ * Resposta a um convite para votar junto: aceitar fecha o combinado para a mesa de hoje (quem chamou vota
+ * no alvo e nota se o jogador furar); recusar esfria um pouco quem chamou. Não gasta conversa.
+ */
+export function answerVoteInvite(input: { matrix: RelationshipMatrix; invite: HumanInvite; human: SimPlayer; inviter: SimPlayer; target: SimPlayer; accept: boolean; memory: HumanMemory; day: number }): NarratedEvent[] {
+  const { matrix, invite, human, inviter, target, accept, memory, day } = input;
+  memory.invites = (memory.invites ?? []).filter((i) => !(i.kind === 'VOTE' && i.fromId === invite.fromId && i.day === invite.day));
+  memory.talkedOn = { ...(memory.talkedOn ?? {}), [inviter.id]: day };
+  if (accept) {
+    memory.votePledge = { day, leaderId: inviter.id, targetId: target.id };
+    matrix.adjust(inviter.id, human.id, { trust: 5, liking: 3 });
+    return [{ kind: SimulationEventKind.REACTION, tone: PhraseTone.STRATEGY, text: '{user} topou com {user1}: na mesa de hoje, o voto dos dois é {user2}.', playerIds: [human.id, inviter.id, target.id], isPrivate: true }];
+  }
+  matrix.adjust(inviter.id, human.id, { trust: -3, liking: -2 });
+  const text = '{user} não topou votar em {user2} com {user1}. {user1} deu de ombros, mas guardou.';
+  return [{ kind: SimulationEventKind.REACTION, tone: PhraseTone.NEUTRAL, text, playerIds: idsFor(text, [human, inviter, target]), isPrivate: true }];
 }

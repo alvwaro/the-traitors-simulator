@@ -32,6 +32,7 @@ export function variant(
     ...base,
     ...over,
     play(ctx) {
+      ctx.scale = ratio;
       const outcome = base.play(ctx);
       return { ...outcome, prizeEarned: Math.min(over.prizeAvailable, roundMoney(outcome.prizeEarned * ratio, over.step ?? 50)) };
     },

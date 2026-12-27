@@ -1,4 +1,4 @@
-import { PhrasePhase, PhraseTone, SimulationEventKind } from '../../enums';
+import { MissionEffect, PhrasePhase, PhraseTone, SimulationEventKind } from '../../enums';
 import { surprises } from '../chaos';
 import { Narrator } from '../narration';
 import { RelationshipMatrix } from '../RelationshipMatrix';
@@ -11,19 +11,45 @@ export interface MissionOutcome {
   shieldIds: string[];
   /** Escudo misterioso: a missão não revela quem ficou com os escudos. */
   shieldsHidden?: boolean;
+  /** Dos `shieldIds`, quem guardou o escudo em segredo: o público sabe, o castelo não. */
+  secretShieldIds?: string[];
 }
 
 /** Reviravoltas que uma missão deixa armadas para a noite. */
 export interface MissionTwists {
   /** Condenados da masmorra: os traidores só podem assassinar um deles esta noite. */
   dungeonIds?: string[];
-  /** A taça envenenada: o assassinato desta noite ignora escudos. */
+  /** A taça envenenada: esta noite não há torre, e sim um jantar em que alguém é envenenado. */
   poisonTonight?: boolean;
   /** Quem ganhou o poder do Vidente (janta com alguém esta noite e descobre o papel). */
   seerId?: string;
   /** A missão impediu o assassinato desta noite (a estátua dos Traidores explodiu, o monumento se abriu...). */
   noMurderTonight?: boolean;
+  /** Quem ganhou o Poder do Perdão (pode perdoar o mais votado da mesa redonda de hoje). */
+  pardonId?: string;
+  /** Quem ganhou os escudos e acende as primeiras tochas do Círculo de Fogo (no lugar da mesa redonda de hoje). */
+  fireStarterIds?: string[];
+  /** O funeral terminou: quem tinha bebido o veneno e se o castelo acertou (e o(a) salvou). */
+  verdict?: { victimId: string; saved: boolean };
 }
+
+/** Uma oferta aceita no jantar do veneno (à vista de todos: é a pista do funeral). */
+export interface DinnerGift {
+  fromId: string;
+  toId: string;
+  item: string;
+}
+
+/** O que já aconteceu na temporada e as provas usam: quem já passou pelo castelo, a última votação e o jantar. */
+export interface MissionFacts {
+  everyone: readonly SimPlayer[];
+  lastVotes: readonly { voterId: string; targetId: string }[];
+  dinner?: { victimId: string; gifts: readonly DinnerGift[] };
+  /** A taça envenenada já foi usada nesta temporada (só acontece uma vez). */
+  poisonUsed: boolean;
+}
+
+const NO_FACTS: MissionFacts = { everyone: [], lastVotes: [], poisonUsed: false };
 
 /** Uma opção de escolha do jogador numa missão. */
 export interface MissionOption {
@@ -66,6 +92,8 @@ export interface MissionDefinition {
   name: string;
   description: string;
   prizeAvailable: number;
+  /** O que ela pode deixar para a noite, além do dinheiro (escudos, torre limitada ou fechada, veneno). */
+  effects: readonly MissionEffect[];
   play(ctx: MissionContext): MissionOutcome;
 }
 
@@ -86,6 +114,9 @@ export class MissionContext {
     readonly human: SimPlayer | undefined = undefined,
     /** Respostas que o jogador já deu nesta missão, na ordem das perguntas. */
     private readonly answers: readonly string[] = [],
+    readonly facts: MissionFacts = NO_FACTS,
+    /** Como as linhas de `say` são gravadas (uma missão, uma cena do castelo ou o jantar). */
+    private readonly stepKind: SimulationEventKind = SimulationEventKind.MISSION_STEP,
   ) {}
 
   private asked = 0;
@@ -108,6 +139,16 @@ export class MissionContext {
     throw new MissionPause(question, this.asked);
   }
 
+  /** Pergunta com botões: cada opção é um id e o texto do botão. */
+  choose<K extends string>(id: string, prompt: string, options: Readonly<Record<K, string>>, players: readonly SimPlayer[] = []): K {
+    return this.ask({
+      id,
+      prompt,
+      playerIds: players.map((p) => p.id),
+      options: (Object.keys(options) as K[]).map((key) => ({ id: key, label: options[key] })),
+    }) as K;
+  }
+
   /** Pergunta cuja resposta é uma pessoa da lista (a tela mostra os retratos). */
   askPerson(question: Omit<MissionQuestion, 'options'>, people: readonly SimPlayer[]): SimPlayer {
     const id = this.ask({ ...question, options: people.map((p) => ({ id: p.id, label: '', playerId: p.id })) });
@@ -125,6 +166,9 @@ export class MissionContext {
   /** Escudo misterioso: quem ganha escudo nesta missão não aparece (a narração mostra "?"). */
   hideShields = false;
 
+  /** Quem ficou com um escudo sem o castelo saber (preenchido por `shieldSecret`; lido depois da missão). */
+  readonly secretShieldIds: string[] = [];
+
   /** Traidores presentes (o público sabe quem são). */
   get traitors(): SimPlayer[] {
     return this.players.filter(isTraitor);
@@ -132,14 +176,38 @@ export class MissionContext {
 
   /** Linha do narrador; `text` usa {user}, {user1}... na ordem de `players`. */
   say(text: string, players: readonly SimPlayer[] = []): void {
-    this.narrator.line(SimulationEventKind.MISSION_STEP, text, players);
+    this.narrator.line(this.stepKind, text, players);
   }
 
-  /** Algo que só o público vê (escudo secreto, poder do Vidente...). */
+  /** Quanto o dinheiro desta versão da prova vale perto da original (ver `variant`). */
+  scale = 1;
+
+  /** Um valor da prova original, já na moeda e no tamanho desta versão. */
+  worth(amount: number): string {
+    return this.money(Math.round(amount * this.scale));
+  }
+
+  /** Um voto à vista de todos (a tela junta os seguidos num quadro). */
+  vote(voter: SimPlayer, target: SimPlayer): void {
+    this.narrator.line(SimulationEventKind.VOTE, '{user} votou em {user1}.', [voter, target]);
+  }
+
+  /** Uma revelação que para o castelo. */
+  reveal(text: string, players: readonly SimPlayer[] = []): void {
+    this.narrator.line(SimulationEventKind.REVEAL, text, players);
+  }
+
+  /** Alguém morre em cena: a frase começa por quem saiu do jogo. */
+  murder(text: string, victim: SimPlayer, others: readonly SimPlayer[] = []): void {
+    this.narrator.line(SimulationEventKind.MURDER, text, [victim, ...others]);
+  }
+
+  /** Algo que só o público vê (poder do Vidente, o que a torre já sabe...); para escudo, `shieldSecret`. */
   secret(text: string, players: readonly SimPlayer[] = []): void {
     this.narrator.line(SimulationEventKind.SECRET, text, players);
   }
 
+  /** Escudo à vista de todos (com o escudo misterioso, a narração mostra "?"). */
   shield(text: string, players: readonly SimPlayer[]): void {
     if (this.hideShields) {
       this.narrator.line(SimulationEventKind.SHIELD, 'Escudo misterioso: alguém ficou protegido(a), mas ninguém sabe quem. ?');
@@ -148,9 +216,13 @@ export class MissionContext {
     this.narrator.line(SimulationEventKind.SHIELD, text, players);
   }
 
-  /** Um segredo sobre escudos: com o escudo misterioso, nem o público fica sabendo. */
-  shieldSecret(text: string, players: readonly SimPlayer[] = []): void {
-    if (!this.hideShields) this.secret(text, players);
+  /**
+   * Alguém ficou com um escudo sem o castelo saber: só o público vê e, no modo Jogador, só o próprio dono (nem um
+   * jogador Traidor). Com o escudo misterioso, nem o público fica sabendo.
+   */
+  shieldSecret(text: string, holder: SimPlayer): void {
+    this.secretShieldIds.push(holder.id);
+    if (!this.hideShields) this.narrator.line(SimulationEventKind.SECRET, text, [holder], null, true);
   }
 
   /** Conversas durante a missão, com as frases da biblioteca. */

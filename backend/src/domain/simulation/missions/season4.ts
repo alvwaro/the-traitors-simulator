@@ -37,6 +37,7 @@ const lochCoffins: MissionDefinition = {
     'Três grupos entram num lago com cem caixões boiando; só doze guardam ouro. Cada caixão de ouro arrastado até o cemitério vale dinheiro, mas precisa ser enterrado na cova de um dos jogadores. ' +
     'Esta noite, só quem tiver um caixão na própria cova pode ser assassinado(a).',
   prizeAvailable: 30000,
+  effects: ['TARGETS'],
   play(ctx) {
     const GOLD = 12;
     const per = 30000 / GOLD;
@@ -117,6 +118,7 @@ const thrones: MissionDefinition = {
     'Três tronos sobre rodas precisam voltar ao castelo em 45 minutos, empurrados pelo grupo, com um jogador sentado em cada. Em três paradas há ouro e duas fichas de escudo: quem acha uma ficha pode tomar o lugar de alguém no trono. ' +
     'Quem estiver sentado quando os tronos chegarem a tempo ganha escudo.',
   prizeAvailable: 24000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const clock = ctx.clock(45);
     const seats = ctx.pick(Math.min(3, ctx.players.length - 1), (p) => p.traits.influence + ctx.popularity(p) + 10);
@@ -197,6 +199,7 @@ const marshSkulls: MissionDefinition = {
     'Em duplas, um fica preso numa jaula e o outro vasculha o pântano atrás das dez caveiras escondidas. Cada caveira empilhada liberta uma jaula e vale dinheiro. ' +
     'Quem continuar enjaulado(a) no fim entra na lista dos que podem ser assassinados esta noite.',
   prizeAvailable: 45000,
+  effects: ['TARGETS'],
   play(ctx) {
     const SKULLS = 10;
     const per = 45000 / SKULLS;
@@ -274,6 +277,7 @@ const effigies: MissionDefinition = {
     'Como guerreiros celtas, as equipes procuram na floresta lanças de fogo para acender dez efígies gigantes; cada efígie acesa vale dinheiro. Cada lança vem presa ao escudo de um jogador, ' +
     'e acender a efígie queima aquele escudo. Quem terminar com o escudo inteiro fica protegido(a) esta noite.',
   prizeAvailable: 20000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const EFFIGIES = 10;
     const per = 20000 / EFFIGIES;
@@ -341,6 +345,7 @@ const fountain: MissionDefinition = {
     'As moedas pescadas na fonte revelam onde estão oito estátuas; cada uma trazida de volta vale dinheiro. Debaixo das estátuas há escudos, e cada um decide em segredo se pega. ' +
     'Se ninguém pegar nenhum, não há assassinato esta noite; basta um escudo pego para a torre abrir.',
   prizeAvailable: 16000,
+  effects: ['SECRET_SHIELDS', 'NO_MURDER'],
   play(ctx) {
     const STATUES = 8;
     const per = 16000 / STATUES;
@@ -386,14 +391,14 @@ const fountain: MissionDefinition = {
         }
         if (takes) {
           takers.push(p);
-          ctx.shieldSecret('{user} olhou para os lados e enfiou um escudo por baixo do casaco.', [p]);
+          ctx.shieldSecret('{user} olhou para os lados e enfiou um escudo por baixo do casaco.', p);
         }
       }
     }
     ctx.chatter(1);
     if (takers.length) {
+      // O castelo só sabe que alguém pegou; o público já viu cada um pegar.
       ctx.say('No jantar, a notícia: alguém pegou escudo. A torre vai abrir esta noite, e ninguém sabe quem foi.');
-      ctx.shield(`Protegidos esta noite, sem ninguém saber: ${tokenList(takers.length)}.`, takers);
     } else {
       ctx.twists.noMurderTonight = true;
       for (const p of ctx.players) for (const q of ctx.players) if (p !== q) ctx.matrix.adjust(p.id, q.id, { trust: 1 });
@@ -415,6 +420,7 @@ const cabin: MissionDefinition = {
     'Numa cabana abandonada, cada dupla recebe pistas que levam a um nome. Com o nome certo, a dupla corre ao cemitério e acha a lápide correspondente: cada lápide vale dinheiro. ' +
     'Em vez disso, a dupla pode largar a lápide e procurar escudos pela floresta, abrindo mão do dinheiro dela.',
   prizeAvailable: 18000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const pairs = ctx.pairs(6);
     const per = 18000 / 6;
@@ -480,6 +486,7 @@ const urns: MissionDefinition = {
     'Os que terminam com mais pedras disputam o punhal: quem tem mais interroga os outros e tenta adivinhar qual tabuleta esconde a arma. ' +
     'No simulador, o punhal rende respeito e medo no castelo; o voto duplo não é aplicado.',
   prizeAvailable: 25000,
+  effects: [],
   play(ctx) {
     const stones = new Map(ctx.players.map((p) => [p.id, 3]));
     const URNS = 10;
@@ -570,6 +577,7 @@ const tableaux: MissionDefinition = {
     'Dois grupos recriam, só pela descrição, pinturas famosas usando o próprio corpo como modelo. No armazém, o terceiro grupo recebe as fotos e precisa achar o quadro original de cada uma; cada acerto vale dinheiro. ' +
     'A melhor pose do dia ganha escudo.',
   prizeAvailable: 18000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const [warehouse, ...posers] = ctx.teams(3).filter((t) => t.length);
     const ROUNDS = PAINTINGS.length;
@@ -637,6 +645,7 @@ const jackBoxes: MissionDefinition = {
     'Cada jogador fica trancado numa caixa gigante. A cada pergunta, os Fiéis tentam adivinhar quem os Traidores escolheram como resposta; os Traidores saem escondidos das caixas, combinam a resposta e voltam. ' +
     'Cada Fiel que acerta vale dinheiro. A última pergunta é quem os Traidores querem na lista do assassinato: os quatro nomes são os únicos que podem morrer esta noite.',
   prizeAvailable: 18000,
+  effects: ['TARGETS'],
   play(ctx) {
     const traitors = ctx.traitors;
     const faithful = ctx.players.filter((p) => !isTraitor(p));
@@ -704,6 +713,7 @@ const fairground: MissionDefinition = {
     'Um parque de diversões abandonado. Os jogadores correm pelas barracas ganhando bichos de pelúcia; dentro de alguns há sacos de ouro. Quem não voltar ao carrossel antes da música parar fica fora da disputa pelo escudo. ' +
     'No carrossel, uma última prova dá um único escudo.',
   prizeAvailable: 30000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const SATCHELS = 12;
     const per = 30000 / SATCHELS;
@@ -755,6 +765,7 @@ const leapOfFaith: MissionDefinition = {
     'Dois jogadores sobem num helicóptero e soltam no lago as cartas dos eliminados presas a boias; os outros levam o barco de pontão em pontão, onde perguntas sobre os eliminados esperam. ' +
     'Cada resposta certa vale dinheiro. No fim, alguém precisa pular do helicóptero no lago para garantir o prêmio.',
   prizeAvailable: 40000,
+  effects: [],
   play(ctx) {
     const PONTOONS = 8;
     const per = 40000 / PONTOONS;

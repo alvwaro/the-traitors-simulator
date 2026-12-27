@@ -1,5 +1,6 @@
+import { planFrom, type MissionPool } from '@traitors/shared';
 import { describe, expect, it } from 'vitest';
-import { GamePhase, PhrasePhase, PhraseTone, PlayerRole, SimulationEventKind } from '../../src/domain/enums';
+import { GamePhase, PhrasePhase, PhraseTone, PlayerRole, ShieldReveal, SimulationEventKind } from '../../src/domain/enums';
 import { AllianceBook } from '../../src/domain/simulation/alliances';
 import { approachHuman } from '../../src/domain/simulation/approaches';
 import { APPROACH_TOO_NICE, ASIDE_TOO_NICE, REPLY_TOO_NICE } from '../../src/domain/simulation/dialogue/replies-wary';
@@ -15,10 +16,10 @@ import {
   TOWER_ACTIONS,
   actionsFor,
 } from '../../src/domain/simulation/humanActions';
-import { EDITIONS, editionFor, finaleFor, missionFor, missionSequence, seerMissionFor } from '../../src/domain/simulation/missions/catalog';
+import { EDITIONS, editionFor, finaleFor, missionFor, missionSequence, pardonMissionFor, seerMissionFor } from '../../src/domain/simulation/missions/catalog';
 import { MissionDefinition } from '../../src/domain/simulation/missions/MissionContext';
 import { fillMissingRelationships, RelationshipMatrix } from '../../src/domain/simulation/RelationshipMatrix';
-import { seededRng } from '../../src/domain/simulation/random';
+import { seededRng, shuffle } from '../../src/domain/simulation/random';
 import { SimulationEngine, SimulationFlags } from '../../src/domain/simulation/SimulationEngine';
 import { Social } from '../../src/domain/simulation/social';
 import { Attributes, boldTaste, SimPlayer, traitsOf, wariness } from '../../src/domain/simulation/traits';
@@ -42,7 +43,13 @@ function matrixFor(players: SimPlayer[], seed: string, chaos = 0): RelationshipM
 }
 
 describe('missões de todas as temporadas', () => {
-  const all: [string, MissionDefinition][] = EDITIONS.flatMap((e) => [...e.missions, ...e.finale, ...(e.seer ? [e.seer] : [])].map((m) => [e.pool, m] as [string, MissionDefinition]));
+  const all: [string, MissionDefinition][] = [
+    ...EDITIONS.flatMap((e) => [...e.missions, ...e.finale].map((m) => [e.pool, m] as [string, MissionDefinition])),
+    ['US_S3', seerMissionFor('US_S3')],
+    ['UK_S3', seerMissionFor('UK_S3')],
+    ['US_S3', pardonMissionFor('US_S3')],
+    ['UK_S2', pardonMissionFor('UK_S2')],
+  ];
 
   it.each(all.map(([pool, m], i) => [`${pool} · ${m.name}`, m, i] as const))('%s: joga com e sem o jogador e respeita o prêmio', (_, def, i) => {
     for (let run = 0; run < 6; run++) {
@@ -81,15 +88,19 @@ describe('missões de todas as temporadas', () => {
     }
   });
 
-  it('monta a sequência, a final e o Vidente de cada temporada', () => {
+  it('monta a sequência e a final de cada temporada', () => {
+    const from = (missionPool: MissionPool) => ({ id: 'x', missionPool, plan: planFrom(missionPool) });
     for (const edition of EDITIONS) {
-      expect(missionSequence(edition.pool, 'x').length).toBe(edition.missions.length);
-      expect(finaleFor(edition.pool, 'x')).toBeTruthy();
-      expect(!!seerMissionFor(edition.pool)).toBe(edition.season === 3 || edition.pool === 'MIX');
+      const keys = missionSequence(from(edition.pool)).map(({ mission }) => mission.key);
+      const aired = edition.missions.map((m) => m.key);
+      // Na ordem da exibição; em MIX, sorteada com a semente da temporada (a mesma ordem a cada simulação).
+      expect(keys).toEqual(edition.pool === 'MIX' ? shuffle(seededRng('x'), aired) : aired);
+      expect(edition.finale).toContain(finaleFor(from(edition.pool)));
     }
     const lap = editionFor('US_S1').missions.length;
-    expect(missionFor(lap, 'US_S1').name).toContain('revanche');
-    expect(missionFor(lap * 2, 'US_S1').name).toContain('revanche 2');
+    expect(missionFor(lap - 1, from('US_S1')).mission.name).not.toContain('revanche');
+    expect(missionFor(lap, from('US_S1')).mission.name).toContain('(revanche)');
+    expect(missionFor(lap * 2, from('US_S1')).mission.name).toContain('(revanche 2)');
     expect(editionFor('S2').pool).toBe('US_S2');
     expect(editionFor('qualquer').pool).toBe('US_S3');
   });
@@ -98,7 +109,7 @@ describe('missões de todas as temporadas', () => {
 describe('escudo misterioso', () => {
   const effigies = editionFor('US_S4').missions.find((m) => m.key === 'effigies')!;
 
-  function run(hiddenShields: number) {
+  function run(chance: number, shields?: ShieldReveal) {
     const players = cast(14, 3);
     const engine = new SimulationEngine({
       rng: seededRng('escudos'),
@@ -108,13 +119,13 @@ describe('escudo misterioso', () => {
       phrases: [],
       money: (n) => `$${n}`,
       day: 3,
-      hiddenShields,
+      dynamics: chance ? { HIDDEN_SHIELDS: { chance } } : {},
     });
-    return { out: engine.mission(effigies), events: engine.events };
+    return { out: engine.mission(effigies, [], shields), events: engine.events };
   }
 
   it('com 100%, a missão dá os escudos mas não mostra de quem são', () => {
-    const { out, events } = run(1);
+    const { out, events } = run(100);
     expect(out.shieldIds.length).toBeGreaterThan(0);
     expect(out.shieldsHidden).toBe(true);
     const shields = events.filter((e) => e.kind === 'SHIELD');
@@ -122,10 +133,21 @@ describe('escudo misterioso', () => {
     expect(shields.every((e) => e.playerIds.length === 0 && e.text.includes('?'))).toBe(true);
   });
 
-  it('com 0%, os escudos aparecem como sempre', () => {
+  it('sem a dinâmica, os escudos aparecem como sempre', () => {
     const { out, events } = run(0);
     expect(out.shieldsHidden).toBe(false);
     expect(events.some((e) => e.kind === 'SHIELD' && e.playerIds.length > 0)).toBe(true);
+  });
+
+  it('o ajuste da missão vale mais que a regra da temporada, nos dois sentidos', () => {
+    expect(run(100, ShieldReveal.EXPOSED).out.shieldsHidden).toBe(false);
+    const secret = run(0, ShieldReveal.SECRET);
+    expect(secret.out.shieldIds.length).toBeGreaterThan(0);
+    expect(secret.out.shieldsHidden).toBe(true);
+    expect(secret.events.some((e) => e.kind === 'SHIELD' && e.playerIds.length > 0)).toBe(false);
+    // Nenhum dos dois mexe nos sorteios da missão: o que muda é só o que aparece.
+    expect(secret.out.shieldIds).toEqual(run(0).out.shieldIds);
+    expect(run(100, ShieldReveal.EXPOSED).out.shieldIds).toEqual(run(0).out.shieldIds);
   });
 });
 
@@ -199,7 +221,9 @@ describe('ações do jogador', () => {
         const memory: HumanMemory = {};
         const invite = { fromId: players[2].id, groupId: group?.id ?? null, memberIds: group ? group.memberIds : [players[2].id], day: 2, phase: GamePhase.BREAKFAST };
         const events = answerInvite({ matrix, alliances, invite, human: players[5], inviter: players[2], active: players, accept, memory, day: 2 });
-        expect(events).not.toBeNull();
+        // Responder é conversa do jogador: não conta como história do momento (no drama, travaria a tela).
+        expect(events?.length).toBeGreaterThan(0);
+        expect(events?.every((e) => e.kind === SimulationEventKind.REACTION)).toBe(true);
       }
     }
     const players = cast(6, 1);

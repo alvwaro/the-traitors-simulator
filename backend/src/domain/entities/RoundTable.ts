@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EndgameChoice, RoundTableKind } from '../enums';
 import { DomainError } from '../errors/DomainError';
+import { LAST_TWO } from '../rules';
 
 export interface RoundTableVoteProps {
   id: string;
@@ -15,14 +16,26 @@ export interface EndgameVoteProps {
   choice: EndgameChoice;
 }
 
+/** Um dos Baús do Acaso: o número (a cor, na ordem cinza-azulado, vinho...), quem ficou com ele e se estava vazio. */
+export interface RoundTableChestProps {
+  id: string;
+  chest: number;
+  playerId: string;
+  empty: boolean;
+}
+
 export interface RoundTableProps {
   id: string;
   dayId: string;
   kind: RoundTableKind;
   sequence: number;
   banishedPlayerId: string | null;
+  /** Poder do Perdão: o mais votado foi perdoado e ninguém saiu desta mesa. */
+  pardonedPlayerId: string | null;
   votes: RoundTableVoteProps[];
   endgameVotes: EndgameVoteProps[];
+  /** Baús do Acaso: o desempate de um empate que persistiu (vazio quando a votação decidiu). */
+  chests: RoundTableChestProps[];
   notes: string | null;
   createdAt: Date;
 }
@@ -38,8 +51,10 @@ export class RoundTable {
       kind: input.kind,
       sequence: input.sequence,
       banishedPlayerId: null,
+      pardonedPlayerId: null,
       votes: [],
       endgameVotes: [],
+      chests: [],
       notes: input.notes ?? null,
       createdAt: new Date(),
     });
@@ -51,8 +66,10 @@ export class RoundTable {
   get sequence(): number { return this.props.sequence; }
   get notes(): string | null { return this.props.notes; }
   get banishedPlayerId(): string | null { return this.props.banishedPlayerId; }
+  get pardonedPlayerId(): string | null { return this.props.pardonedPlayerId; }
   get votes(): readonly RoundTableVoteProps[] { return this.props.votes; }
   get endgameVotes(): readonly EndgameVoteProps[] { return this.props.endgameVotes; }
+  get chests(): readonly RoundTableChestProps[] { return this.props.chests; }
 
   castVote(voterId: string, targetId: string, round = 1): void {
     if (round < 1) throw new DomainError('Rodada de votação inválida');
@@ -73,7 +90,32 @@ export class RoundTable {
 
   banish(playerId: string): void {
     if (this.props.banishedPlayerId) throw new DomainError('Esta mesa redonda já baniu alguém');
+    if (this.props.pardonedPlayerId) throw new DomainError('Esta mesa terminou num perdão: ninguém é banido');
     this.props.banishedPlayerId = playerId;
+  }
+
+  /** Poder do Perdão: o mais votado continua no jogo e a mesa termina sem banimento (só na mesa comum). */
+  pardon(playerId: string): void {
+    if (this.kind !== RoundTableKind.REGULAR) throw new DomainError('O perdão só vale na mesa redonda comum');
+    if (this.props.banishedPlayerId) throw new DomainError('Esta mesa redonda já baniu alguém');
+    this.props.pardonedPlayerId = playerId;
+  }
+
+  /**
+   * Guarda os Baús do Acaso abertos: exatamente um vazio, e quem ficou com ele é o banido desta mesa.
+   * (Quem são os empatados e se o empate persistiu é conferido por quem registra, com os votos.)
+   */
+  settleWithChests(chests: readonly Omit<RoundTableChestProps, 'id'>[]): void {
+    if (this.props.chests.length) throw new DomainError('Os baús desta mesa já foram abertos');
+    const empty = chests.filter((c) => c.empty);
+    if (empty.length !== 1) throw new DomainError('Exatamente um baú fica vazio');
+    if (this.props.banishedPlayerId && empty[0].playerId !== this.props.banishedPlayerId) {
+      throw new DomainError('O banido é quem abriu o baú vazio');
+    }
+    if (this.props.pardonedPlayerId && empty[0].playerId !== this.props.pardonedPlayerId) {
+      throw new DomainError('O perdoado é quem abriu o baú vazio');
+    }
+    this.props.chests = chests.map((c) => ({ id: randomUUID(), chest: c.chest, playerId: c.playerId, empty: c.empty }));
   }
 
   /** A final termina quando todos votam END_GAME. */
@@ -82,7 +124,7 @@ export class RoundTable {
   }
 
   toJSON(): RoundTableProps {
-    return { ...this.props, votes: [...this.props.votes], endgameVotes: [...this.props.endgameVotes] };
+    return { ...this.props, votes: [...this.props.votes], endgameVotes: [...this.props.endgameVotes], chests: [...this.props.chests] };
   }
 }
 
@@ -92,6 +134,6 @@ export function endgameRounds(tables: readonly RoundTable[]): RoundTable[] {
 }
 
 /** A mesa final do dia já terminou: a última rodada foi unânime por encerrar o jogo. */
-export function isEndgameDecided(tables: readonly RoundTable[]): boolean {
-  return !!endgameRounds(tables).at(-1)?.isEndgameUnanimous();
+export function isEndgameDecided(tables: readonly RoundTable[], activeCount: number): boolean {
+  return activeCount <= LAST_TWO || !!endgameRounds(tables).at(-1)?.isEndgameUnanimous();
 }

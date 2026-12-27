@@ -150,6 +150,7 @@ function longboat(origin: string, prizeAvailable: number): MissionDefinition {
       'Com pelo menos dois galões, o grupo volta à margem e acende o círculo de fogo: quem estiver dentro ganha escudo e o dinheiro vai para o prêmio. ' +
       'Os acorrentados são os únicos que podem ser assassinados esta noite. O grupo decide se passa por todos os pontões ou volta antes; o relógio não espera.',
     prizeAvailable,
+    effects: ['SHIELDS', 'TARGETS'],
     play(ctx) {
       const PONTOONS = 5;
       const FUEL_NEEDED = 2;
@@ -326,6 +327,7 @@ function cages(origin: string, prizeAvailable: number, release: number): Mission
       ? `Três jogadores ficam pendurados em gaiolas. O resto colhe moedas das árvores (cada uma vale dinheiro) e enche os tubos; só dá para libertar ${release} dos três. Quem sai da gaiola entrega um escudo a outra pessoa.`
       : 'Três jogadores ficam pendurados em gaiolas sobre a água. O resto colhe moedas das árvores e enche os tubos para libertá-los; cada gaiola aberta vale dinheiro e quem sai entrega um escudo a outra pessoa.',
     prizeAvailable,
+    effects: ['SHIELDS'],
     play(ctx) {
       const clock = ctx.clock(30);
       const caged = ctx.pick(Math.min(3, ctx.players.length - 2), (p) => (100 - ctx.popularity(p)) ** 1.5 + 5);
@@ -433,6 +435,7 @@ function funHouse(origin: string, prizeAvailable: number, perBalloon: number): M
     name: 'A Casa dos Espelhos',
     description: `Em duplas, os jogadores atravessam uma casa de espelhos levando um balão dourado. Cada sala tem quatro portas e a errada estoura o balão; cada balão que sai inteiro vale dinheiro.${uk ? ' A primeira dupla a sair com o balão ganha escudos.' : ''}`,
     prizeAvailable,
+    effects: uk ? ['SHIELDS'] : [],
     play(ctx) {
       ctx.say(`Espelhos, palhaços e portas que enganam. Cada balão intacto vale ${ctx.money(perBalloon)}.`);
       let earned = 0;
@@ -490,6 +493,7 @@ function statues(origin: string, prizeAvailable: number, count: number): Mission
       ? `Em 45 minutos, cabeças e corpos gigantes sobem a colina para formar ${count} estátuas. Cada cabeça tem o nome de um jogador; a cabeça colocada no pedestal do escudo protege quem ela representa.`
       : `Em 45 minutos, cabeças e corpos gigantes sobem a colina para formar ${count} estátuas. Cada cabeça tem o nome de um jogador: quem tem a estátua completa ganha escudo.`,
     prizeAvailable,
+    effects: ['SHIELDS'],
     play(ctx) {
       const clock = ctx.clock(45);
       const per = prizeAvailable / count;
@@ -665,6 +669,7 @@ const portraits: MissionDefinition = {
     'Enigmas, charadas e adivinhas na galeria de retratos. Cada acerto vale dinheiro e dá direito a pendurar um retrato numa das duas molduras do escudo; com as duas ocupadas, é preciso tirar alguém. ' +
     'Cada um prefere pendurar o próprio retrato, mas pode proteger outra pessoa, o que levanta suspeitas. Quem erra sai da galeria. Os dois retratos que sobram no fim ganham escudo.',
   prizeAvailable: 20000,
+  effects: ['SHIELDS'],
   play(ctx) {
     ctx.say(`Na galeria, oito enigmas e duas molduras douradas vazias. Cada acerto vale ${ctx.money(2500)} e um retrato na parede; errar tira o jogador da sala.`);
     let alive = [...ctx.players];
@@ -721,6 +726,7 @@ function gunpowder(origin: string, prizeAvailable: number): MissionDefinition {
       ? 'Cada jogador destranca um caixote: dentro há ouro (vale dinheiro) ou pólvora. Com 500 kg de pólvora a estátua dos Traidores vai pelos ares, e nesta noite não há assassinato.'
       : 'Cada jogador destranca um caixote: dentro há pólvora ou, em três deles, um escudo secreto. Com 500 kg de pólvora a estátua dos Traidores vai pelos ares e o prêmio vem inteiro; menos que isso, nada.',
     prizeAvailable,
+    effects: uk ? ['NO_MURDER'] : ['SECRET_SHIELDS'],
     play(ctx) {
       const clock = ctx.clock(40);
       // Caixotes especiais (ouro ou escudo) e, nos outros, a pólvora: 500 kg pedem uns 70% deles.
@@ -762,7 +768,7 @@ function gunpowder(origin: string, prizeAvailable: number): MissionDefinition {
               for (const o of ctx.players) if (o !== player) ctx.matrix.adjust(o.id, player.id, { trust: 4 });
               ctx.say('{user} ergueu o escudo e mostrou para todo mundo: "Não tenho nada a esconder."', [player]);
             } else {
-              ctx.shieldSecret('{user} abriu o caixote e encontrou um escudo. Decidiu não contar a ninguém.', [player]);
+              ctx.shieldSecret('{user} abriu o caixote e encontrou um escudo. Decidiu não contar a ninguém.', player);
             }
           }
         } else {
@@ -798,6 +804,7 @@ const boxes: MissionDefinition = {
   name: 'Até que a Morte nos Separe',
   description: 'Duplas de mãos dadas dentro de caixões cheios de bichos por oito minutos; cada dupla que resiste vale dinheiro. Depois, as duplas procuram alianças no meio dos bichos: quem acha ganha escudos.',
   prizeAvailable: 27000,
+  effects: ['SHIELDS'],
   play(ctx) {
     ctx.say('Seis caixões, seis duplas, oito minutos de mãos dadas entre aranhas, baratas e ratos.');
     const survivors: [SimPlayer, SimPlayer][] = [];
@@ -887,6 +894,7 @@ function nurseryRhymes(origin: string, prizeAvailable: number): MissionDefinitio
     name: 'Cantigas ao Contrário',
     description: 'Uma equipe acha, no bosque, bonecas que cantam cantigas de ninar de trás para frente e repete o som por telefone; no castelo, a outra grava no gramofone, inverte e descobre a cantiga. Um escudo está escondido na casa de bonecas.',
     prizeAvailable,
+    effects: ['SHIELDS'],
     play(ctx) {
       const clock = ctx.clock(40);
       const [woods, castle] = ctx.teams(2);
@@ -958,6 +966,7 @@ function chess(origin: string, prizeAvailable: number, perAnswer: number): Missi
     name: 'O Xadrez Humano',
     description: `Os Traidores responderam em segredo a perguntas sobre o elenco. No tabuleiro gigante, o grupo põe as peças nos nomes que acha que os Traidores escolheram; cada acerto vale dinheiro.${uk ? ' No fim, cada um escolhe um baú, e um deles guarda um escudo.' : ''}`,
     prizeAvailable,
+    effects: uk ? ['SHIELDS'] : [],
     play(ctx) {
       const traitors = ctx.players.filter(isTraitor);
       const faithful = ctx.players.filter((p) => !isTraitor(p));
@@ -1063,6 +1072,7 @@ function seer(origin: string, prizeAvailable: number): MissionDefinition {
     name: 'O Poder do Vidente',
     description: 'Três provas valendo ouro individual: palhaços com balões (ouro ou caveira, que zera a rodada), as cordas da boneca e moedas escondidas no bosque em cinco minutos. Quem juntar mais ouro vira o(a) Vidente e descobre a verdade sobre alguém.',
     prizeAvailable,
+    effects: [],
     play(ctx) {
       ctx.say('Três provas, ouro individual e um prêmio que vale mais que dinheiro: o poder do Vidente.');
       const banked = new Map<string, number>();
@@ -1147,6 +1157,7 @@ function helicopter(origin: string, prizeAvailable: number): MissionDefinition {
       ? 'Voluntários penduram-se sob um helicóptero com sacos de ouro e precisam soltá-los dentro de um anel de fogo; um jogador fica no castelo guiando pelo rádio. Cada voluntário vale dinheiro e cada saco no anel vale mais.'
       : 'Primeiro, charadas para achar dez sacos de dinheiro pela propriedade em 30 minutos. Depois, duplas penduradas num helicóptero soltam os sacos num anel de fogo: acertar dobra o valor.',
     prizeAvailable,
+    effects: [],
     play(ctx) {
       if (uk) {
         const radio = byInfluence(ctx.players);
@@ -1271,6 +1282,7 @@ const train: MissionDefinition = {
   name: 'O Trem Fantasma',
   description: 'Um trem a vapor atravessa as Highlands. Três voluntários precisam descer no meio do nada em até dez minutos; cada minuto até o terceiro descer custa dinheiro.',
   prizeAvailable: 10000,
+  effects: [],
   play(ctx) {
     ctx.say('O trem apita. A ordem: três pessoas devem descer na próxima parada e seguir sozinhas, na chuva.');
     const volunteers: SimPlayer[] = [];
@@ -1304,6 +1316,7 @@ const ceremony: MissionDefinition = {
   name: 'A Cerimônia da Verdade',
   description: 'Todos começam com um escudo. De olhos vendados, cada um aponta quem não merece o seu; se o grupo concorda, o apontado leva um balde de água e perde o escudo, senão quem apontou perde o dele. Acaba quando só três escudos restam.',
   prizeAvailable: 5000,
+  effects: ['SHIELDS'],
   play(ctx) {
     ctx.say('Vendas nos olhos, baldes suspensos e um escudo para cada um. No fim, só três vão sobrar.');
     let holders = [...ctx.players];
@@ -1336,6 +1349,7 @@ const hidden: MissionDefinition = {
   name: 'Os Desaparecidos',
   description: 'Três jogadores foram escondidos pela propriedade. Charadas levam ao primeiro, e cada um encontrado traz a pista do próximo; errar uma charada no tempo quebra a corrente.',
   prizeAvailable: 6500,
+  effects: [],
   play(ctx) {
     const clock = ctx.clock(45);
     const missing = ctx.pick(Math.min(3, ctx.players.length - 2), () => 1);

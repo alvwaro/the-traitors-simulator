@@ -1,6 +1,7 @@
 import { SeasonMode } from '../enums';
 import { BehaviorEffects } from './Behavior';
 import { MissionPool } from './Season';
+import { SeasonPlan } from './SeasonPlan';
 
 /** Comportamento guardado pelo conteúdo: quem copia recebe o mesmo efeito mesmo sem ter a tag. */
 export interface PublishedBehavior {
@@ -41,11 +42,11 @@ export interface PublishedSnapshot {
 export interface PublishedSeason {
   mode: SeasonMode;
   chaos: number;
-  /** A temporada do programa que ela reproduz (missões e reviravoltas). */
+  /** A temporada do programa que ela reproduz (a base do roteiro). */
   missionPool: MissionPool;
+  /** As missões e as dinâmicas. */
+  plan: SeasonPlan;
   interactionLimit: number;
-  withdrawals: boolean;
-  hiddenShieldChance: number;
   currency: string;
   initialPrizePot: number;
   maxPrizePot: number | null;

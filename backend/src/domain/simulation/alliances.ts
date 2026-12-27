@@ -63,10 +63,13 @@ export class AllianceBook {
     return this.of(playerId).length < MAX_ALLIANCES_PER_PLAYER;
   }
 
-  /** Cria uma aliança nova (de 2 a 5, cada um com espaço para mais uma). */
-  create(memberIds: readonly string[]): AllianceGroup | null {
+  /**
+   * Cria uma aliança nova (de 2 a 5, cada um com espaço para mais uma). `unlimited`: o jogador chamou ou
+   * aceitou (as alianças são secretas: ninguém sabe quantas ele tem, então não há limite).
+   */
+  create(memberIds: readonly string[], { unlimited = false } = {}): AllianceGroup | null {
     const members = [...new Set(memberIds)];
-    if (members.length < MIN_ALLIANCE || members.length > MAX_ALLIANCE || !members.every((id) => this.canJoin(id))) return null;
+    if (members.length < MIN_ALLIANCE || members.length > MAX_ALLIANCE || (!unlimited && !members.every((id) => this.canJoin(id)))) return null;
     const group = { id: this.nextId(), memberIds: members };
     this.groups.push(group);
     this.sync(members);
@@ -74,9 +77,9 @@ export class AllianceBook {
   }
 
   /** Entra numa aliança que já existe. */
-  join(groupId: string, playerId: string): boolean {
+  join(groupId: string, playerId: string, { unlimited = false } = {}): boolean {
     const group = this.get(groupId);
-    if (!group || group.memberIds.includes(playerId) || group.memberIds.length >= MAX_ALLIANCE || !this.canJoin(playerId)) return false;
+    if (!group || group.memberIds.includes(playerId) || group.memberIds.length >= MAX_ALLIANCE || (!unlimited && !this.canJoin(playerId))) return false;
     group.memberIds.push(playerId);
     this.sync(group.memberIds);
     return true;

@@ -1,4 +1,4 @@
-import { countVotes, leadersOf, tally } from '@traitors/shared';
+import { countVotes, leadersOf, openChests, tally, type ChestLike } from '@traitors/shared';
 import { EndgameChoice } from '../enums';
 import { blendWithUniform, surpriseChance, surprises } from './chaos';
 import { RelationshipMatrix } from './RelationshipMatrix';
@@ -38,7 +38,8 @@ export function voteScore(
   const f = matrix.get(voter.id, target.id);
   const t = voter.traits;
   const press = pressure.get(target.id) ?? 50;
-  const allyShield = f.allied ? 30 + t.loyalty * 0.5 : 0;
+  // Aliança é coisa séria: votar num aliado custa muito (e, se acontecer, a aliança acaba).
+  const allyShield = f.allied ? 45 + t.loyalty * 0.6 : 0;
   const herd = t.conformity / 50; // 0 (do contra) a 2 (ovelha)
   const hate = f.hatred * (t.aggression / 150) * (0.6 + t.grudge / 125);
 
@@ -76,12 +77,12 @@ function castVote(
 export interface VoteResult {
   votes: SimVote[];
   banishedId: string;
-  /** true quando nem a revotação desempatou e o banido saiu no sorteio. */
-  decidedByLot: boolean;
+  /** Nem a revotação desempatou: decidiram os Baús do Acaso (o banido abriu o baú vazio). */
+  chests?: ChestLike[];
 }
 
 /**
- * Votação completa: rodada 1 e, havendo empate, revotação só entre os empatados.
+ * Votação completa: rodada 1 e, havendo empate, revotação só entre os empatados (que não votam).
  * `confessorId`: alguém confessou ser traidor(a) e todos votam nele(a).
  * `forced`: votos já decididos (o jogador humano). Na revotação, se o escolhido não
  * estiver entre os empatados, o voto vai para o empatado em quem ele menos confia.
@@ -98,7 +99,7 @@ export function runBanishmentVote(
   const votes = firstVoteRound(rng, matrix, players, chaos, confessorId, forced, bias);
   const leaders = tally(votes, 1).leaders;
   if (leaders.length > 1) return revoteRound(rng, matrix, players, votes, leaders, chaos, forced, bias);
-  return { votes, banishedId: leaders[0], decidedByLot: false };
+  return { votes, banishedId: leaders[0] };
 }
 
 /** Primeira rodada: todos votam em qualquer um (menos em si). */
@@ -127,9 +128,11 @@ export function firstVoteRound(
 }
 
 /**
- * Revotação só entre os empatados da primeira rodada. `forced`: votos já decididos (o jogador humano);
- * se o escolhido não estiver entre os empatados, o voto vai para o empatado em quem ele menos confia.
- * Persistindo o empate, o banido sai no sorteio.
+ * Revotação depois de um empate na primeira rodada: só os empatados recebem votos e eles não votam
+ * (cada um já fez o último apelo). `forced`: votos já decididos (o jogador humano); se o escolhido
+ * não estiver entre os empatados, o voto vai para o empatado em quem ele menos confia.
+ * Persistindo o empate (ou sem ninguém para votar, com todos à mesa empatados), decidem os Baús do Acaso:
+ * cada empatado fica com um baú e quem tirar o vazio é banido(a).
  */
 export function revoteRound(
   rng: Rng,
@@ -144,17 +147,18 @@ export function revoteRound(
   const pressure = publicSuspicion(matrix, players);
   const votes = [...firstRound];
   const tied = players.filter((p) => tiedIds.includes(p.id));
-  for (const voter of players) {
+  for (const voter of players.filter((p) => !tiedIds.includes(p.id))) {
     const wanted = forced?.get(voter.id);
-    const options = tied.filter((p) => p.id !== voter.id);
     const target = wanted
-      ? options.find((p) => p.id === wanted) ?? [...options].sort((a, b) => matrix.get(voter.id, a.id).trust - matrix.get(voter.id, b.id).trust)[0]
+      ? tied.find((p) => p.id === wanted) ?? [...tied].sort((a, b) => matrix.get(voter.id, a.id).trust - matrix.get(voter.id, b.id).trust)[0]
       : castVote(rng, matrix, voter, tied, pressure, chaos, bias);
     if (target) votes.push({ voterId: voter.id, targetId: target.id, round: 2 });
   }
   const leaders = tally(votes, 2).leaders;
-  const decidedByLot = leaders.length > 1;
-  return { votes, banishedId: decidedByLot ? shuffle(rng, leaders)[0] : leaders[0], decidedByLot };
+  if (leaders.length === 1) return { votes, banishedId: leaders[0] };
+  // Sem votos na revotação, continuam todos os empatados da primeira rodada.
+  const chests = openChests(rng, shuffle(rng, leaders.length > 1 ? leaders : tied.map((p) => p.id)));
+  return { votes, banishedId: chests.find((c) => c.empty)!.playerId, chests };
 }
 
 /** Chance (0 a 1) de cada jogador ser banido: repete a primeira rodada várias vezes (Monte Carlo). */

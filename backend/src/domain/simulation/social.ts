@@ -155,7 +155,8 @@ export class Social {
 
   /** Quem vota num aliado (em qualquer rodada) sai das alianças que dividia com ele(a); os outros membros ficam com o pé atrás. */
   breakAlliance(voter: SimPlayer, target: SimPlayer): boolean {
-    if (!this.matrix.isAllied(voter.id, target.id)) return false;
+    // Vale o que está nas alianças (não só a marca de "aliado" da matriz).
+    if (!this.matrix.isAllied(voter.id, target.id) && !this.alliances.shared(voter.id, target.id).length) return false;
     for (const id of this.alliances.leaveWith(voter.id, target.id)) {
       if (id !== target.id) this.matrix.adjust(id, voter.id, { trust: -8, liking: -4 });
     }

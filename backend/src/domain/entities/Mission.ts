@@ -8,7 +8,7 @@ export interface MissionRewardProps {
   missionId: string;
   playerId: string;
   rewardType: RewardType;
-  /** Escudo escondido: aparece como "?" para quem assiste. */
+  /** Escudo escondido. Temporada manual: aparece como "?". Simulação: o dono guardou segredo, e o castelo não sabe. */
   hidden: boolean;
 }
 

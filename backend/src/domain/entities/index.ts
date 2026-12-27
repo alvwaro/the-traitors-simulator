@@ -1,4 +1,5 @@
 export * from './Season';
+export * from './SeasonPlan';
 export * from './Player';
 export * from './Day';
 export * from './DayPhase';

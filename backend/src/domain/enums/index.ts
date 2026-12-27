@@ -2,6 +2,7 @@
 export {
   EndgameChoice,
   GamePhase,
+  MissionEffect,
   MurderOutcome,
   PhrasePhase,
   PhraseTone,
@@ -13,5 +14,6 @@ export {
   RoundTableKind,
   SeasonMode,
   SeasonStatus,
+  ShieldReveal,
   SimulationEventKind,
 } from '@traitors/shared';

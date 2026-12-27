@@ -18,6 +18,7 @@ function withArmoury(def: MissionDefinition): MissionDefinition {
   return {
     ...def,
     description: `${def.description} A equipe mais rápida entra no arsenal, onde um escudo espera por alguém.`,
+    effects: [...def.effects, 'SHIELDS'],
     play(ctx) {
       const outcome = def.play(ctx);
       if (outcome.shieldIds.length || !outcome.prizeEarned) return outcome;
@@ -35,6 +36,7 @@ const wickerMen: MissionDefinition = {
   name: 'Os Homens de Vime',
   description: 'Equipes remam até o meio do lago para buscar a chama, montam os pavios e incendeiam gigantes de vime. Cada gigante em chamas vale dinheiro.',
   prizeAvailable: 30000,
+  effects: [],
   play(ctx) {
     const teams = ctx.teams(3).filter((t) => t.length);
     const perTeam = Math.round(30000 / teams.length);
@@ -67,6 +69,7 @@ const buriedAlive: MissionDefinition = {
   name: 'Enterrados Vivos',
   description: 'Alguns jogadores são enterrados em caixões pelo terreno. O resto tem 40 minutos para encontrá-los e desenterrá-los.',
   prizeAvailable: 30000,
+  effects: [],
   play(ctx) {
     const buried = ctx.pick(Math.min(3, ctx.players.length - 1), (p) => 100 - p.traits.paranoia + 10);
     const diggers = ctx.players.filter((p) => !buried.includes(p));
@@ -94,6 +97,7 @@ const chapelBells: MissionDefinition = {
   name: 'Os Sinos da Capela',
   description: 'Um grupo toca os sinos da capela; o outro precisa reconhecer cada melodia entre as caixinhas de música da coleção do castelo.',
   prizeAvailable: 25000,
+  effects: [],
   play(ctx) {
     const [ringers, listeners] = ctx.teams(2);
     ctx.say('Os sinos ecoam pelo vale. Cinco melodias, cinco caixinhas de música certas.');
@@ -120,6 +124,7 @@ const wheel: MissionDefinition = {
   name: 'A Roda da Morte',
   description: 'Presos a uma roda que gira, os jogadores respondem "quem do castelo..." e precisam acertar o que o grupo previu. Se ninguém desistir, há bônus.',
   prizeAvailable: 22000,
+  effects: [],
   play(ctx) {
     const onWheel = ctx.pick(Math.min(6, ctx.players.length), (p) => p.traits.skill + 20);
     const questions = [
@@ -164,6 +169,7 @@ const maskedCongregation: MissionDefinition = {
   name: 'A Congregação Mascarada',
   description: 'Parágrafos de um livro antigo escondem charadas. Cada charada decifrada revela qual figura mascarada da capela veste a roupa certa.',
   prizeAvailable: 20000,
+  effects: [],
   play(ctx) {
     ctx.say('Figuras mascaradas enchem a capela em silêncio. As respostas estão num livro empoeirado.');
     let earned = 0;
@@ -187,6 +193,7 @@ const whiskyBarrels: MissionDefinition = {
   name: 'Os Barris de Uísque',
   description: 'Barris de uísque precisam subir a colina em 90 minutos. Quem carregar o barril marcado ganha acesso ao arsenal e ao escudo.',
   prizeAvailable: 30000,
+  effects: ['SHIELDS'],
   play(ctx) {
     ctx.say('Dez barris, uma colina íngreme e noventa minutos. Um dos barris tem uma marca: a chave do arsenal.');
     const teams = ctx.teams(Math.min(5, Math.max(1, Math.floor(ctx.players.length / 2)))).filter((t) => t.length);
@@ -214,6 +221,7 @@ const billiards: MissionDefinition = {
   name: 'O Salão de Bilhar',
   description: 'Em 60 segundos, cada dupla precisa descobrir as três coisas que mudaram no salão de bilhar. Quem mais acerta vai ao arsenal.',
   prizeAvailable: 30000,
+  effects: ['SHIELDS'],
   play(ctx) {
     ctx.say('Olhem bem: quadros, tacos, bolas, relógio. Depois de sair, três coisas vão mudar.');
     let earned = 0;
@@ -239,6 +247,7 @@ const cabins: MissionDefinition = {
   name: 'As Cabanas na Floresta',
   description: 'Equipes trancadas em cabanas de caça têm 30 minutos para resolver os enigmas e escapar.',
   prizeAvailable: 35000,
+  effects: ['SHIELDS'],
   play(ctx) {
     const teams = ctx.teams(Math.min(3, ctx.players.length)).filter((t) => t.length);
     const perTeam = Math.round(35000 / teams.length);
@@ -274,6 +283,7 @@ const lasers: MissionDefinition = {
   name: 'O Roubo dos Lasers',
   description: 'Um a um, os jogadores atravessam uma sala cruzada por lasers para roubar artefatos. Tocar num feixe dispara o alarme.',
   prizeAvailable: 25000,
+  effects: [],
   play(ctx) {
     ctx.say('A sala está escura, cortada por feixes vermelhos. Cada artefato roubado vale dinheiro.');
     const thieves = ctx.pick(Math.min(8, ctx.players.length), (p) => p.traits.skill + 10);
@@ -298,6 +308,7 @@ const lochGlass: MissionDefinition = {
   name: 'O Lago Glass',
   description: 'A última missão: saltar de um helicóptero no lago gelado, nadar até as boias e trazer os sacos de dinheiro de lancha.',
   prizeAvailable: 68000,
+  effects: [],
   play(ctx) {
     ctx.say('O helicóptero sobrevoa o lago Glass. Três sacos de dinheiro boiam na água gelada.');
     const jumpers = ctx.pick(Math.min(3, ctx.players.length), (p) => p.traits.skill + p.traits.aggression * 0.5);
@@ -323,6 +334,7 @@ const sheep: MissionDefinition = {
   name: 'As Ovelhas',
   description: 'Cada equipe descreve uma ovelha para a outra, que precisa encontrá-la no rebanho. Bééé.',
   prizeAvailable: 10000,
+  effects: [],
   play(ctx) {
     const [describers, finders] = ctx.teams(2);
     ctx.say('Um rebanho inteiro, todas iguais. Descrições pelo rádio e muita lama.');
@@ -350,6 +362,7 @@ const truthRoad: MissionDefinition = {
   name: 'A Estrada da Verdade',
   description: 'Duplas dirigem por estradas de terra; em cada bifurcação, uma pergunta de verdadeiro ou falso escolhe o caminho.',
   prizeAvailable: 6000,
+  effects: [],
   play(ctx) {
     ctx.say('Carros antigos, estradas de terra e placas que perguntam: verdadeiro ou falso?');
     let earned = 0;
@@ -372,6 +385,7 @@ const blindBridge: MissionDefinition = {
   name: 'A Ponte Vendada',
   description: 'De olhos vendados, cada jogador atravessa uma ponte guiado pela voz de um parceiro para pegar o dinheiro no meio do caminho.',
   prizeAvailable: 7000,
+  effects: [],
   play(ctx) {
     ctx.say('Vendas nos olhos, uma ponte estreita sobre o abismo e só uma voz para confiar.');
     let earned = 0;

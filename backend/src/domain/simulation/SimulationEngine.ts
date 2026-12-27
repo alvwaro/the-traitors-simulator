@@ -1,5 +1,5 @@
-import { countVotes, leadersOf, tally } from '@traitors/shared';
-import { EndgameChoice, GamePhase, PhrasePhase, PhraseTone, PlayerRole, SimulationEventKind } from '../enums';
+import { chestColor, countVotes, dynamicsFrom, leadersOf, openChests, revoteVoters, tally, type ChestLike, type SeasonDynamics } from '@traitors/shared';
+import { EndgameChoice, GamePhase, PhrasePhase, PhraseTone, PlayerRole, ShieldReveal, SimulationEventKind } from '../enums';
 import { AllianceBook, AllianceGroup } from './alliances';
 import { ApproachMoment, approachHuman, LastTable } from './approaches';
 import { surprises } from './chaos';
@@ -14,8 +14,10 @@ import {
   SimVote,
   VoteResult,
 } from './decisions';
-import { isCoffinNight, murdersOver } from './finale';
-import { MissionContext, MissionDefinition, MissionOutcome, MissionPause, MissionQuestion } from './missions/MissionContext';
+import { isCoffinNight, isFireCircleDay, isFuneralDay, murdersOver } from './finale';
+import { DinnerOutcome, hostDinner } from './missions/dinner';
+import { lightTheCircle } from './missions/fireCircle';
+import { MissionContext, MissionDefinition, MissionFacts, MissionOutcome, MissionPause, MissionQuestion } from './missions/MissionContext';
 import { DialogueScene, NarratedEvent, Narrator, PhraseTemplate } from './narration';
 import { RelationshipMatrix } from './RelationshipMatrix';
 import { chance, clamp, pickOne, Rng, shuffle, softmaxPick, weightedPick } from './random';
@@ -23,14 +25,17 @@ import { Social } from './social';
 import { coolKindness, HumanMemory } from './humanActions';
 import { isTraitor, SimPlayer } from './traits';
 import { tokenList } from './tokens';
-import { HIDDEN_ROLE_TABLE } from '../rules';
+import { HIDDEN_ROLE_TABLE, LAST_TWO } from '../rules';
+import type { RoomPlacement } from './rooms';
+import { roomChatter, Rumor, spreadGossip, tellHuman } from './gossip';
+import { Feud, formPacts, newFeud, pactTarget, VotePact } from './pacts';
 
 type Tones = DialogueScene['tones'];
 
 const T = PhraseTone;
 // Pesos dos teores: a proporção de falas de cada teor no momento (não depende de quantas frases há na biblioteca).
 // Na chegada ninguém sabe nada do jogo: só primeiras impressões.
-const ARRIVAL_TONES: Tones = { [T.FRIENDLY]: 4, [T.HUMOR]: 3.2, [T.NEUTRAL]: 1.3, [T.ALLIANCE]: 0.6, [T.CONFLICT]: 0.5, [T.EMOTION]: 0.45 };
+const ARRIVAL_TONES: Tones = { [T.FRIENDLY]: 4, [T.HUMOR]: 3.2, [T.NEUTRAL]: 1.3, [T.CONFLICT]: 0.5, [T.EMOTION]: 0.45 };
 /** Quanto o que alguém disse na mesa pesa no próprio voto (a temperatura do voto é 9). */
 const STANCE_WEIGHT: Partial<Record<PhraseTone, number>> = { [T.ACCUSATION]: 40, [T.SUSPICION]: 18, [T.DEFENSE]: -40 };
 const BREAKFAST_TONES: Tones = { [T.EMOTION]: 3.1, [T.SUSPICION]: 2.7, [T.HUMOR]: 1.5, [T.CONFLICT]: 0.8, [T.ACCUSATION]: 0.55, [T.FRIENDLY]: 0.5, [T.NEUTRAL]: 0.5, [T.ALLIANCE]: 0.25, [T.DEFENSE]: 0.2 };
@@ -41,17 +46,55 @@ const ENDGAME_TONES: Tones = { [T.ACCUSATION]: 2.6, [T.EMOTION]: 2.3, [T.DEFENSE
 const TOWER_TONES: Tones = { [T.STRATEGY]: 9, [T.CONFLICT]: 0.7, [T.HUMOR]: 0.15, [T.EMOTION]: 0.1, [T.NEUTRAL]: 0.1 };
 /** Pontos a mais no voto de um traidor contra o jogador humano (a dificuldade do modo Jogador). */
 const HUMAN_THREAT = 8;
+/** Pontos a mais no voto de quem jurou alguém (inimizade mortal). */
+const FEUD_VOTE = 22;
+/** O último apelo de quem empatou, antes da revotação. */
+const LAST_APPEALS = [
+  '{user} faz um último apelo: "Olhem para tudo o que eu fiz neste castelo. Eu sou Fiel."',
+  '{user} faz um último apelo: "Se eu sair hoje, os Traidores vão comemorar na torre."',
+  '{user} faz um último apelo, com a voz embargada: "Eu nunca menti para vocês."',
+  '{user} faz um último apelo: "Votem com a cabeça, não com o medo."',
+  '{user} faz um último apelo: "Hoje sou eu. Amanhã pode ser qualquer um de vocês."',
+  '{user} faz um último apelo: "Me deixem ficar e eu provo de que lado estou."',
+];
+
+/**
+ * Uma votação decidida: o banido (com os Baús do Acaso, quando o empate persistiu) ou, com o Poder do Perdão,
+ * ninguém: o mais votado foi perdoado (pardonedId) e banishedId fica nulo.
+ */
+export interface Banished {
+  votes: SimVote[];
+  banishedId: string | null;
+  pardonedId?: string;
+  chests?: ChestLike[];
+}
+
+/** O que o jogador decidiu numa mesa: o voto e, se a mesa parar por ele, o baú e o perdão. */
+export interface HumanTableChoice {
+  voteTargetId?: string;
+  /** Baús do Acaso: o baú que ele escolheu (pela ordem das cores). */
+  chest?: number;
+  /** Poder do Perdão: perdoar o mais votado (true) ou deixar o banimento seguir. */
+  pardon?: boolean;
+}
+
+/** Onde a votação acontece: a mesa comum ou uma rodada da mesa final (com o que cada um jogou no fogo). */
+type TableContext = Pick<PendingRevote, 'table' | 'round' | 'endgameVotes'>;
 
 /**
  * Memória da simulação entre fases (fica gravada na temporada).
  * Cada reviravolta icônica acontece no máximo uma vez e só quando faz sentido.
  */
 export interface SimulationFlags {
-  /** Dia em que a taça envenenada foi usada (a vítima cai no café seguinte). */
+  /** Temporadas antigas: dia em que a taça matou direto (a vítima caía no café seguinte). Hoje é `dinner`. */
   poisonDay?: number;
-  /** A missão do dia armou a taça envenenada para esta noite. */
+  /** A missão do dia armou a taça envenenada: esta noite é o jantar. */
   poisonArmedDay?: number;
-  /** Condenados da masmorra: a noite deste dia só pode matar um deles. */
+  /** O jantar do veneno: quem bebeu, das mãos de quem, e tudo o que foi aceito à mesa. `saved` é o resultado do funeral. */
+  dinner?: { day: number; saved?: boolean } & DinnerOutcome;
+  /** O Círculo de Fogo no lugar da mesa redonda deste dia: quem acende as primeiras tochas. */
+  fireCircle?: { day: number; starterIds: string[] };
+  /** Condenados da masmorra (ou quem ficou no escuro no Círculo de Fogo): a noite deste dia só pode matar um deles. */
   dungeon?: { day: number; playerIds: string[] };
   /** Pares ("a|b") cujo segredo já foi revelado. */
   revealedBonds?: string[];
@@ -75,10 +118,54 @@ export interface SimulationFlags {
   hiddenRoles?: string[];
   /** Dia em que a missão fechou a torre: não há assassinato nesta noite. */
   noMurderDay?: number;
-  /** Modo Jogador: missão parada esperando uma escolha do usuário. */
+  /** Quantas missões do roteiro já foram jogadas (a do Vidente e a do perdão são à parte: não tomam o lugar de nenhuma). */
+  missionsPlayed?: number;
+  /** Modo Jogador: missão (ou jantar, ou Círculo de Fogo) parada esperando uma escolha do usuário. */
   pendingMission?: PendingMission;
   /** Modo Jogador: Fogo da Verdade sem unanimidade, esperando o voto do usuário no banimento. */
   pendingFire?: PendingFire;
+  /** Modo Jogador: Baús do Acaso com o jogador entre os empatados, esperando a escolha do baú dele. */
+  pendingChests?: PendingChests;
+  /** Modo Jogador: o jogador tem o Poder do Perdão e o mais votado espera a decisão dele. */
+  pendingPardon?: PendingPardon;
+  /**
+   * O Poder do Perdão (EUA, New Blood): quem juntou mais ouro na missão dos espantalhos. Vale só para a
+   * mesa redonda daquele dia; `resolved` diz que já foi decidido (e `pardonedId`, quem foi perdoado).
+   */
+  pardon?: { day: number; holderId: string; resolved?: boolean; pardonedId?: string };
+  /** Modo Jogador, cômodos do castelo: onde cada um está neste momento (fixado na primeira entrada do jogador). */
+  rooms?: RoomPlacement;
+  /** Fofocas: o que cada um disse de quem, onde e quem já sabe. */
+  rumors?: Rumor[];
+  /** Convidado Surpresa: quem já entrou depois do começo, e em que dia. */
+  arrivals?: { day: number; playerId: string }[];
+  /** Inimizades mortais declaradas (quem jurou tirar quem do jogo). */
+  feuds?: Feud[];
+}
+
+/**
+ * Baús do Acaso com o jogador entre os empatados: os empatados escolhem um de cada vez, na ordem sorteada.
+ * Quem vinha antes do jogador já escolheu (`picks`); a mesa espera o baú dele.
+ */
+export interface PendingChests {
+  day: number;
+  table: PendingRevote['table'];
+  round?: number;
+  endgameVotes?: { voterId: string; choice: EndgameChoice }[];
+  /** Todos os votos (primeira rodada e revotação). */
+  votes: SimVote[];
+  /** A ordem de escolha (todos os empatados). */
+  order: string[];
+  picks: { chest: number; playerId: string }[];
+}
+
+/** O jogador tem o Poder do Perdão: o resultado da mesa, antes da revelação. */
+export interface PendingPardon {
+  day: number;
+  votes: SimVote[];
+  /** O mais votado, que o jogador pode perdoar. */
+  targetId: string;
+  chests?: ChestLike[];
 }
 
 /** Rodada do Fogo da Verdade já revelada (as escolhas), esperando o voto do jogador. */
@@ -93,6 +180,8 @@ export interface PendingFire {
 /** Missão interativa parada: as respostas já dadas, a pergunta atual e o que já foi narrado até ela. */
 export interface PendingMission {
   day: number;
+  /** A fase que parou (sem ela, é a missão). */
+  phase?: GamePhase;
   answers: string[];
   question: MissionQuestion;
   preview: NarratedEvent[];
@@ -142,12 +231,20 @@ export interface EndgameRound {
   endgameVotes: { voterId: string; choice: EndgameChoice }[];
   votes: SimVote[];
   banishedId: string | null;
+  /** O empate do banimento persistiu e os Baús do Acaso decidiram. */
+  chests?: ChestLike[];
+}
+
+/** Uma cena interativa parou para perguntar algo ao jogador: a pergunta e quantas respostas já foram usadas. */
+export interface ScenePause {
+  question: MissionQuestion;
+  answered: number;
 }
 
 export interface MeetingDecision {
   murderTargetId: string | null;
   recruitment: { targetId: string; accepted: boolean; isUltimatum: boolean } | null;
-  /** Assassinato à vista de todos (taça envenenada): escudo não protege. */
+  /** Assassinato à vista de todos (caixões): escudo não protege. */
   plainSight: boolean;
   /** Os traidores chamaram o jogador humano: a noite só termina quando ele responder. */
   awaitingHuman?: HumanOffer;
@@ -173,6 +270,8 @@ export interface HumanEndgameChoice {
   choice: EndgameChoice;
   /** No Fogo da Verdade, o voto só vem depois de revelar as escolhas (se alguém quiser banir). */
   voteTargetId?: string;
+  /** Baús do Acaso com o jogador entre os empatados: o baú que ele escolheu. */
+  chest?: number;
 }
 
 /** O que a torre precisa saber sobre recrutamentos anteriores. */
@@ -216,12 +315,8 @@ export interface EngineOptions {
   flags?: SimulationFlags;
   /** Modo Jogador: o participante controlado pelo usuário. */
   humanId?: string;
-  /** A temporada escolhida tem a noite dos caixões (padrão: sim). */
-  coffins?: boolean;
-  /** Alguém pode deixar o castelo por motivos pessoais (padrão: sim). */
-  withdrawals?: boolean;
-  /** Chance (0 a 1) de os escudos de uma missão ficarem misteriosos (padrão: nunca). */
-  hiddenShields?: number;
+  /** As dinâmicas da temporada: o que não está aqui não acontece (padrão: as da 3ª temporada americana). */
+  dynamics?: SeasonDynamics;
 }
 
 /**
@@ -240,9 +335,12 @@ export class SimulationEngine {
   private readonly chaos: number;
   private readonly day: number;
   private readonly humanId?: string;
+  private readonly dynamics: SeasonDynamics;
   private active: SimPlayer[];
   /** O que cada um disse na mesa desta votação: quem fala -> (alvo -> peso no voto). */
   private readonly stances = new Map<string, Map<string, number>>();
+  /** Combinados de voto desta mesa. */
+  private pacts: VotePact[] = [];
 
   constructor(private readonly options: EngineOptions) {
     this.rng = options.rng;
@@ -251,6 +349,7 @@ export class SimulationEngine {
     this.day = options.day ?? 1;
     this.flags = options.flags ?? {};
     this.humanId = options.humanId;
+    this.dynamics = options.dynamics ?? dynamicsFrom('US_S3');
     this.byId = new Map(options.everyone.map((p) => [p.id, p]));
     this.active = options.everyone.filter((p) => options.activeIds.includes(p.id));
     this.narrator = new Narrator(options.rng, options.phrases, this.chaos);
@@ -325,8 +424,44 @@ export class SimulationEngine {
     if (lightning && lightning !== star) this.say(SimulationEventKind.NARRATION, 'Já {user} não caiu nas graças de todos: olhares atravessados desde a chegada.', [lightning]);
     // Conversas de canto: cada um só sabe das que viveu.
     this.talk(PhrasePhase.ARRIVAL, this.lines(2), ARRIVAL_TONES, { private: true });
-    this.social.formAlliances(this.narrator, 2);
     this.approachHuman('ARRIVAL', GamePhase.ARRIVAL);
+  }
+
+  /**
+   * Momento livre para quem assiste (com o jogador no castelo, são as conversas dele): cada um foi para um canto,
+   * e o que se disse em cada cômodo vira fofoca. Devolve depois de narrar ao menos a abertura.
+   */
+  freeMoment(placement: RoomPlacement, opening: string): void {
+    this.say(SimulationEventKind.NARRATION, opening);
+    if (placement.phase === GamePhase.ARRIVAL) this.talk(PhrasePhase.ARRIVAL, 3, ARRIVAL_TONES, { private: true });
+    const said = roomChatter({ rng: this.rng, matrix: this.matrix, store: this.flags, placement, npcs: this.active });
+    this.narrator.events.push(...said);
+    this.gossip();
+    if (!said.length && placement.phase !== GamePhase.ARRIVAL) this.say(SimulationEventKind.NARRATION, 'Pelos corredores, só cochichos: ninguém disse em voz alta o que pensa.');
+  }
+
+  /** As primeiras alianças, na tarde depois da escolha dos Traidores (antes dela, ninguém tem por que se juntar). */
+  firstAlliances(): void {
+    this.social.formAlliances(this.narrator, 2);
+  }
+
+  /** Alguém novo entra na abertura da mesa: uns recebem bem, outros estranham a hora. */
+  entrance(guest: SimPlayer): void {
+    const say = (text: string, players: SimPlayer[], tone: PhraseTone | null = null) => this.say(SimulationEventKind.ENTRANCE, text, players, tone);
+    say('Antes da primeira palavra à mesa, as portas do salão se abrem. {user} entra: há alguém novo no castelo.', [guest]);
+    const others = this.npcs.filter((p) => p !== guest);
+    const host = weightedPick(this.rng, others, (p) => p.traits.sociability + 10);
+    const doubter = weightedPick(this.rng, others.filter((p) => p !== host), (p) => p.traits.paranoia + 10);
+    if (host) {
+      this.matrix.adjust(host.id, guest.id, { liking: 8, trust: 4 });
+      this.matrix.adjust(guest.id, host.id, { liking: 8, trust: 6 });
+      say('{user} puxa uma cadeira para {user1}: "Precisávamos de um olhar de fora."', [host, guest], PhraseTone.FRIENDLY);
+    }
+    if (doubter) {
+      this.matrix.adjust(doubter.id, guest.id, { trust: -8 });
+      say('{user} não gosta da hora: "E por que {user1} só chegou agora?"', [doubter, guest], PhraseTone.SUSPICION);
+    }
+    say('{user} se senta e já vota esta noite.', [guest]);
   }
 
   /** Escolhe os traidores originais (os dissimulados têm mais chance; com loucura, qualquer um). */
@@ -377,6 +512,8 @@ export class SimulationEngine {
     } else if (victim) {
       this.say(SimulationEventKind.MURDER, 'A porta não abre mais. {user} não vem: foi assassinado(a) pelos Traidores.', [victim]);
       this.social.murderAftermath(victim);
+    } else if (isFuneralDay(this.flags, this.day)) {
+      this.poisonNews();
     } else if (saved && this.humanId) {
       this.say(SimulationEventKind.NARRATION, 'Todos desceram. Ninguém morreu esta noite... e isso assusta mais do que um corpo.');
       this.say(SimulationEventKind.SECRET, 'Só {user} sabe: os Traidores vieram, mas o escudo segurou a adaga.', [saved]);
@@ -412,6 +549,7 @@ export class SimulationEngine {
     const withdrawnId = this.maybeWithdraw();
     this.social.formAlliances(this.narrator, 2);
     this.approachHuman('BREAKFAST', GamePhase.BREAKFAST, victim);
+    this.declareFeud();
     return { withdrawnId };
   }
 
@@ -584,6 +722,28 @@ export class SimulationEngine {
     if (!claimsTraitor) this.matrix.adjust(guest.id, seer.id, { liking: 10, trust: 10 });
   }
 
+  /**
+   * A manhã depois do jantar: ninguém falta à mesa, e é isso que assusta. O castelo descobre que alguém bebeu veneno
+   * e que o funeral é hoje; as gentilezas da véspera viram suspeita.
+   */
+  private poisonNews(): void {
+    this.say(SimulationEventKind.NARRATION, 'Todos desceram. As cadeiras estão cheias... e mesmo assim houve um crime esta noite.');
+    this.say(
+      SimulationEventKind.REVEAL,
+      'No jantar de ontem, um Traidor envenenou alguém nesta mesa, à vista de todos. O veneno é lento, e a pessoa ainda não sabe. Hoje haverá um funeral: se o castelo descobrir quem foi, há antídoto. Se errar, o caixão se fecha.',
+    );
+    const gifts = this.flags.dinner!.gifts
+      .map((g) => ({ item: g.item, from: this.active.find((p) => p.id === g.fromId), to: this.active.find((p) => p.id === g.toId) }))
+      .filter((g): g is { item: string; from: SimPlayer; to: SimPlayer } => !!g.from && !!g.to);
+    for (const { item, from, to } of shuffle(this.rng, gifts).slice(0, 2)) {
+      const speaker = weightedPick(this.rng, this.npcs.filter((p) => p !== from && p !== to), (p) => p.traits.paranoia + this.matrix.suspicion(p.id, from.id));
+      if (!speaker) return;
+      this.say(SimulationEventKind.DIALOGUE, `{user} apontou para {user1}: "Eu vi você oferecer ${item} a {user2} ontem. Por que tanta gentileza?"`, [speaker, from, to], PhraseTone.SUSPICION);
+      this.social.broadcast(speaker, from, { trust: -5 });
+      this.matrix.adjust(to.id, from.id, { trust: -6 }, 0.6 + to.traits.paranoia / 100);
+    }
+  }
+
   /** Quem abre a porta do salão: o primeiro grupo, alguém sozinho, uma dupla ou um grupo maior. */
   private doorLine(first: boolean, size: number): string {
     if (first) return size > 1 ? `Os primeiros a descer: ${tokenList(size)}.` : '{user} é o(a) primeiro(a) a abrir a porta.';
@@ -643,6 +803,8 @@ export class SimulationEngine {
       lastTable: this.flags.lastTable,
       victim,
       chaos: this.chaos,
+      feuds: this.flags.feuds,
+      tableTonight: !isFireCircleDay(this.flags, this.day),
     });
     this.narrator.events.push(...events);
     if (invites.length) memory.invites = [...(memory.invites ?? []), ...invites];
@@ -653,6 +815,7 @@ export class SimulationEngine {
    * Quando o segredo vem à tona, o castelo passa a vê-los como um bloco e desconfia dos dois.
    */
   private revealSecretBond(): void {
+    if (!this.dynamics.SECRET_BONDS) return;
     const revealed = new Set(this.flags.revealedBonds ?? []);
     const candidates: [SimPlayer, SimPlayer][] = [];
     for (const a of this.active) {
@@ -676,8 +839,10 @@ export class SimulationEngine {
 
   /** Raramente alguém deixa o jogo por motivos pessoais (mais com loucura). */
   private maybeWithdraw(): string | null {
-    if (this.options.withdrawals === false || this.active.length <= 6 || !chance(this.rng, 0.012 + this.chaos * 0.04)) return null;
-    const leaving = weightedPick(this.rng, this.npcs, (p) => 0.5 + p.traits.volatility / 100);
+    if (!this.dynamics.WITHDRAWALS || this.active.length <= 6 || !chance(this.rng, 0.012 + this.chaos * 0.04)) return null;
+    // Quem bebeu o veneno não vai embora antes do funeral.
+    const doomed = isFuneralDay(this.flags, this.day) ? this.flags.dinner?.victimId : undefined;
+    const leaving = weightedPick(this.rng, this.npcs.filter((p) => p.id !== doomed), (p) => 0.5 + p.traits.volatility / 100);
     if (!leaving) return null;
     this.say(SimulationEventKind.REVEAL, '{user} reuniu todos no salão e anunciou que vai deixar o castelo por motivos pessoais. Ninguém esperava.', [leaving]);
     this.remove(leaving.id);
@@ -687,21 +852,15 @@ export class SimulationEngine {
   /**
    * Joga a missão. No modo Jogador, as missões interativas perguntam ao usuário: sem a resposta,
    * devolve `pending` (a pergunta) e nada do que aconteceu deve ser gravado.
+   * `shields` diz como os escudos dela aparecem (cada missão do roteiro tem o seu ajuste).
    */
-  mission(def: MissionDefinition, answers: readonly string[] = []): MissionOutcome & { pending?: { question: MissionQuestion; answered: number } } {
+  mission(def: MissionDefinition, answers: readonly string[] = [], shields: ShieldReveal = ShieldReveal.SEASON): MissionOutcome & { pending?: ScenePause; killedId?: string } {
     this.say(SimulationEventKind.MISSION_STEP, `${def.name}. ${def.description}`);
-    const human = this.active.find((p) => this.isHuman(p));
-    const ctx = new MissionContext(this.rng, this.matrix, shuffle(this.rng, this.active), this.narrator, this.social, this.options.money, this.chaos, human, answers);
-    // Escudo misterioso: sorteado só quando a chance está entre 0 e 100% (sem mexer no sorteio das outras temporadas).
-    const hiddenChance = clamp(this.options.hiddenShields ?? 0, 0, 1);
-    ctx.hideShields = hiddenChance >= 1 || (hiddenChance > 0 && chance(this.rng, hiddenChance));
-    let outcome: MissionOutcome;
-    try {
-      outcome = def.play(ctx);
-    } catch (err) {
-      if (err instanceof MissionPause) return { prizeEarned: 0, shieldIds: [], pending: { question: err.question, answered: err.answered } };
-      throw err;
-    }
+    const ctx = this.scene(answers);
+    ctx.hideShields = this.hidesShields(shields);
+    const played = this.untilQuestion(() => def.play(ctx));
+    if (played.pending) return { prizeEarned: 0, shieldIds: [], pending: played.pending };
+    const outcome = played.result;
     let prizeEarned = Math.max(0, Math.min(def.prizeAvailable, Math.round(outcome.prizeEarned)));
     const shieldIds = [...new Set(outcome.shieldIds)];
 
@@ -709,9 +868,12 @@ export class SimulationEngine {
     if (ctx.twists.seerId) this.flags.seer = { day: this.day, seerId: ctx.twists.seerId };
     if (ctx.twists.dungeonIds?.length) this.flags.dungeon = { day: this.day, playerIds: ctx.twists.dungeonIds };
     if (ctx.twists.noMurderTonight) this.flags.noMurderDay = this.day;
+    if (ctx.twists.pardonId) this.flags.pardon = { day: this.day, holderId: ctx.twists.pardonId };
+    if (ctx.twists.fireStarterIds?.length) this.flags.fireCircle = { day: this.day, starterIds: ctx.twists.fireStarterIds };
+    const killedId = this.settleFuneral(ctx.twists.verdict);
 
     // A tentação: um escudo pessoal em troca de parte do dinheiro do grupo.
-    if (!this.flags.temptationUsed && this.active.length >= 6 && prizeEarned > 0 && chance(this.rng, 0.15)) {
+    if (this.dynamics.TEMPTATION && !this.flags.temptationUsed && this.active.length >= 6 && prizeEarned > 0 && chance(this.rng, 0.15)) {
       const tempted = weightedPick(this.rng, this.npcs.filter((p) => !shieldIds.includes(p.id)), (p) => p.traits.skill + 10);
       if (tempted) {
         this.flags.temptationUsed = true;
@@ -733,28 +895,118 @@ export class SimulationEngine {
 
     this.say(SimulationEventKind.NARRATION, `Fim da missão: ${this.options.money(prizeEarned)} de ${this.options.money(def.prizeAvailable)} vão para o prêmio.`);
     this.approachHuman('MISSION', GamePhase.MISSION);
-    return { prizeEarned, shieldIds, shieldsHidden: ctx.hideShields && shieldIds.length > 0 };
+    return { prizeEarned, shieldIds, shieldsHidden: ctx.hideShields && shieldIds.length > 0, secretShieldIds: ctx.secretShieldIds, ...(killedId && { killedId }) };
+  }
+
+  /** O contexto de uma cena interativa: a missão, o jantar do veneno ou o Círculo de Fogo. */
+  private scene(answers: readonly string[], kind: SimulationEventKind = SimulationEventKind.MISSION_STEP): MissionContext {
+    const { dinner, poisonDay, lastTable } = this.flags;
+    const facts: MissionFacts = {
+      everyone: this.options.everyone,
+      lastVotes: lastTable?.votes ?? [],
+      dinner: isFuneralDay(this.flags, this.day) ? dinner : undefined,
+      poisonUsed: !!dinner || poisonDay !== undefined,
+    };
+    const human = this.active.find((p) => this.isHuman(p));
+    return new MissionContext(this.rng, this.matrix, shuffle(this.rng, this.active), this.narrator, this.social, this.options.money, this.chaos, human, answers, facts, kind);
+  }
+
+  /** Roda a cena até o fim ou até a primeira pergunta ainda sem resposta do jogador. */
+  private untilQuestion<T>(play: () => T): { result: T; pending?: undefined } | { pending: ScenePause } {
+    try {
+      return { result: play() };
+    } catch (err) {
+      if (err instanceof MissionPause) return { pending: { question: err.question, answered: err.answered } };
+      throw err;
+    }
+  }
+
+  /** O veredito do funeral: fica na memória da temporada e, se o castelo errou, quem bebeu o veneno sai do jogo. */
+  private settleFuneral(verdict: { victimId: string; saved: boolean } | undefined): string | undefined {
+    if (!verdict || !this.flags.dinner) return undefined;
+    this.flags.dinner = { ...this.flags.dinner, saved: verdict.saved };
+    if (verdict.saved) return undefined;
+    this.remove(verdict.victimId);
+    this.social.murderAftermath(this.byId.get(verdict.victimId)!);
+    return verdict.victimId;
   }
 
   /**
-   * Mesa redonda: debate, votos e o banimento. Devolve null quando houve empate e a revotação
-   * espera o voto do jogador; a próxima chamada (com o voto) continua de onde parou.
+   * O jantar do veneno, no lugar da torre: ninguém morre esta noite. Devolve a pergunta quando para pelo jogador
+   * (e, como na missão, nada do que aconteceu até ali deve ser gravado).
    */
-  roundTable(humanVoteId?: string): { votes: SimVote[]; banishedId: string } | null {
+  dinner(answers: readonly string[] = []): { pending?: ScenePause } {
+    const played = this.untilQuestion(() => hostDinner(this.scene(answers, SimulationEventKind.DINNER)));
+    if (played.pending) return { pending: played.pending };
+    this.flags.dinner = { day: this.day, ...played.result };
+    return {};
+  }
+
+  /**
+   * O Círculo de Fogo, no lugar da mesa redonda: ninguém é banido, e quem ficou no escuro é quem os Traidores podem
+   * assassinar esta noite (se só sobraram Traidores no escuro, não há assassinato).
+   */
+  fireCircle(answers: readonly string[] = []): { pending?: ScenePause } {
+    const starterIds = this.flags.fireCircle?.starterIds ?? [];
+    const played = this.untilQuestion(() => lightTheCircle(this.scene(answers, SimulationEventKind.NARRATION), starterIds));
+    if (played.pending) return { pending: played.pending };
+    const { vulnerable } = played.result;
+    if (vulnerable.some((p) => !isTraitor(p))) this.flags.dungeon = { day: this.day, playerIds: vulnerable.map((p) => p.id) };
+    else this.flags.noMurderDay = this.day;
+    return {};
+  }
+
+  /**
+   * Os escudos desta missão ficam em segredo? Vale o ajuste dela; sem ajuste próprio, a chance do Escudo Misterioso
+   * da temporada (só há sorteio entre 0 e 100%: as outras temporadas seguem com os mesmos sorteios de antes).
+   */
+  private hidesShields(shields: ShieldReveal): boolean {
+    if (shields !== ShieldReveal.SEASON) return shields === ShieldReveal.SECRET;
+    const hiddenChance = (this.dynamics.HIDDEN_SHIELDS?.chance ?? 0) / 100;
+    return hiddenChance >= 1 || (hiddenChance > 0 && chance(this.rng, hiddenChance));
+  }
+
+  /**
+   * Mesa redonda: debate, votos e o banimento. Devolve null quando a mesa para pelo jogador (o voto na
+   * revotação de um empate, o baú dele nos Baús do Acaso ou o Poder do Perdão nas mãos dele);
+   * a próxima chamada, com a decisão, continua de onde parou.
+   */
+  roundTable(human: HumanTableChoice = {}): Banished | null {
+    const pardon = this.pendingPardonToday();
+    const chests = this.pendingChestsFor('ROUND_TABLE');
     const pending = this.pendingRevote('ROUND_TABLE');
-    let result: { votes: SimVote[]; banishedId: string } | null;
-    if (pending) {
-      result = this.resumeRevote(pending, humanVoteId);
+    let result: Banished | null;
+    if (pardon) {
+      result = this.resumePardon(pardon, human.pardon);
+    } else if (chests) {
+      result = this.resumeChests(chests, human.chest);
+    } else if (pending) {
+      result = this.resumeRevote(pending, human.voteTargetId);
     } else {
       this.say(SimulationEventKind.NARRATION, `As velas estão acesas. ${this.active.length} jogadores se sentam à mesa redonda.`);
       this.stances.clear();
       this.rememberLastVote();
       this.talk(PhrasePhase.ROUND_TABLE, this.lines(2), ROUND_TABLE_TONES);
-      result = this.banishmentVote({ table: 'ROUND_TABLE' }, undefined, this.humanVote(humanVoteId));
+      this.formTablePacts();
+      result = this.banishmentVote({ table: 'ROUND_TABLE' }, undefined, this.humanVote(human.voteTargetId));
     }
     if (!result) return null;
-    this.talk(PhrasePhase.ROUND_TABLE, 2, REACTION_TONES, { victim: this.byId.get(result.banishedId), aboutVictim: true });
+    this.declareFeud();
+    if (result.banishedId) this.talk(PhrasePhase.ROUND_TABLE, 2, REACTION_TONES, { victim: this.byId.get(result.banishedId), aboutVictim: true });
+    else this.talk(PhrasePhase.ROUND_TABLE, 2, REACTION_TONES);
     return result;
+  }
+
+  /** Baús do Acaso desta mesa esperando o baú do jogador. */
+  private pendingChestsFor(table: PendingRevote['table']): PendingChests | undefined {
+    const pending = this.flags.pendingChests;
+    return pending?.day === this.day && pending.table === table ? pending : undefined;
+  }
+
+  /** O mais votado de hoje esperando a decisão do jogador, que tem o Poder do Perdão. */
+  private pendingPardonToday(): PendingPardon | undefined {
+    const pending = this.flags.pendingPardon;
+    return pending?.day === this.day ? pending : undefined;
   }
 
   /** Empate desta mesa esperando o voto do jogador. */
@@ -766,18 +1018,26 @@ export class SimulationEngine {
   /**
    * Reta final, como na 3ª temporada: primeiro a última mesa redonda (banimento sem revelação);
    * depois, o Fogo da Verdade: todos escolhem encerrar ou banir mais alguém. Só acaba com unanimidade;
-   * senão, mais um banimento (também sem revelação) e de volta ao fogo.
+   * senão, mais um banimento (também sem revelação) e de volta ao fogo. Quando restam só dois, acaba na hora.
    */
   endgame(human?: HumanEndgameChoice, firstRound = 1): EndgameRound[] {
     const rounds: EndgameRound[] = [];
-    // Com o jogador humano na mesa, cada chamada é uma rodada: ele decide a próxima depois de ver o resultado.
-    const humanPlaying = this.active.some((p) => this.isHuman(p));
+    // Continuação dos Baús do Acaso: o jogador escolheu o baú dele; os baús se abrem e a rodada termina.
+    const chests = this.pendingChestsFor('ENDGAME');
+    if (chests) {
+      const result = this.resumeChests(chests, human?.chest);
+      if (!result) return rounds;
+      rounds.push({ endgameVotes: chests.endgameVotes ?? [], ...result });
+      if (this.finalWaitsForHuman()) return rounds;
+      firstRound = (chests.round ?? firstRound) + 1;
+    }
     // Continuação de um empate: termina a rodada com o voto do jogador na revotação.
     const pending = this.pendingRevote('ENDGAME');
     if (pending) {
       const result = this.resumeRevote(pending, human?.voteTargetId);
+      if (!result) return rounds;
       rounds.push({ endgameVotes: pending.endgameVotes ?? [], ...result });
-      if (humanPlaying && this.active.some((p) => this.isHuman(p))) return rounds;
+      if (this.finalWaitsForHuman()) return rounds;
       firstRound = (pending.round ?? firstRound) + 1;
     }
     // Continuação do Fogo da Verdade: as escolhas já foram reveladas; agora o banimento com o voto do jogador.
@@ -789,10 +1049,16 @@ export class SimulationEngine {
       const result = this.banishmentVote({ table: 'ENDGAME', round: fire.round, endgameVotes: fire.endgameVotes }, fire.confessorId, this.humanVote(human?.voteTargetId));
       if (!result) return rounds;
       rounds.push({ endgameVotes: fire.endgameVotes, ...result });
-      if (humanPlaying && this.active.some((p) => this.isHuman(p))) return rounds;
+      if (this.finalWaitsForHuman()) return rounds;
       firstRound = fire.round + 1;
     }
     for (let round = firstRound; ; round++) {
+      if (this.active.length <= LAST_TWO) {
+        const left = this.active.length === 1 ? 'Só resta uma pessoa' : 'Restam só dois';
+        this.say(SimulationEventKind.NARRATION, `Fim do jogo. ${left}: não há mais o que escolher, e o fogo se apaga. Hora de revelar quem é quem.`);
+        this.finalReveal();
+        return rounds;
+      }
       if (isFinalTableRound(round, this.active.length)) {
         this.say(SimulationEventKind.NARRATION, `A última mesa redonda. Restam ${this.active.length}. Hoje alguém sai, e sai levando o segredo: não haverá revelação.`);
         this.stances.clear();
@@ -803,7 +1069,7 @@ export class SimulationEngine {
         const result = this.banishmentVote({ table: 'ENDGAME', round, endgameVotes }, undefined, this.humanVote(human?.voteTargetId));
         if (!result) return rounds;
         rounds.push({ endgameVotes, ...result });
-        if (humanPlaying && this.active.some((p) => this.isHuman(p))) return rounds;
+        if (this.finalWaitsForHuman()) return rounds;
         continue;
       }
       this.say(
@@ -814,7 +1080,7 @@ export class SimulationEngine {
       this.talk(PhrasePhase.ENDGAME, 2, ENDGAME_TONES);
 
       const confessor = this.confession();
-      const forceEnd = !confessor && (this.active.length <= 2 || round > 8);
+      const forceEnd = !confessor && round > 8;
       const endgameVotes = this.active.map((p) => ({ voterId: p.id, choice: this.fireChoice(p, round, confessor, forceEnd, human) }));
       for (const v of endgameVotes) {
         const text = v.choice === EndgameChoice.END_GAME ? '{user} jogou no fogo: encerrar o jogo.' : '{user} jogou no fogo: banir mais alguém.';
@@ -845,11 +1111,16 @@ export class SimulationEngine {
       if (!result) return rounds;
       rounds.push({ endgameVotes, ...result });
       // O jogador decide a próxima rodada; se ele acabou de ser banido, o resto da final segue sozinho.
-      if (humanPlaying && this.active.some((p) => this.isHuman(p))) return rounds;
+      if (this.finalWaitsForHuman()) return rounds;
     }
   }
 
-  /** O que cada um joga no Fogo da Verdade: quem confessou quer sair; com 2 ou menos (ou rodadas demais), encerra. */
+  /** Com o jogador na mesa, cada chamada é uma rodada: ele decide a próxima depois do resultado (com dois, o jogo acaba na hora). */
+  private finalWaitsForHuman(): boolean {
+    return this.active.length > LAST_TWO && this.active.some((p) => this.isHuman(p));
+  }
+
+  /** O que cada um joga no Fogo da Verdade: quem confessou quer sair; com rodadas demais, encerra. */
   private fireChoice(p: SimPlayer, round: number, confessor: SimPlayer | undefined, forceEnd: boolean, human?: HumanEndgameChoice): EndgameChoice {
     if (p === confessor) return EndgameChoice.BANISH_AGAIN;
     if (forceEnd) return EndgameChoice.END_GAME;
@@ -922,7 +1193,7 @@ export class SimulationEngine {
    * deixando o prêmio para quem ficou.
    */
   private confession(): SimPlayer | undefined {
-    if (this.flags.confessionUsed || this.active.length < 3) return undefined;
+    if (!this.dynamics.CONFESSION || this.flags.confessionUsed || this.active.length < 3) return undefined;
     const ids = this.active.map((p) => p.id);
     const candidate = this.npcs.find((p) => {
       if (!isTraitor(p)) return false;
@@ -954,28 +1225,27 @@ export class SimulationEngine {
     }
     if (this.flags.noMurderDay === this.day) {
       this.talk(PhrasePhase.TRAITORS_MEETING, 1, TOWER_TONES, { speakers: traitors, tower: true });
-      this.say(SimulationEventKind.SECRET, 'A missão de hoje fechou a torre: os Traidores só podem conversar. Ninguém morre esta noite.');
+      this.say(SimulationEventKind.SECRET, 'A torre está fechada esta noite: os Traidores só podem conversar. Ninguém morre.');
       return none;
     }
 
     const dungeon = this.flags.dungeon?.day === this.day ? this.flags.dungeon.playerIds.filter((id) => faithful.some((f) => f.id === id)) : [];
-    const poison = this.flags.poisonArmedDay === this.day && this.flags.poisonDay === undefined;
-    const coffinNight = isCoffinNight(this.flags, this.day, this.active.length, this.options.coffins ?? true);
+    const coffinNight = isCoffinNight(this.flags, this.day, this.active.length, !!this.dynamics.COFFINS);
     if (coffinNight) this.say(SimulationEventKind.SECRET, 'Esta noite é diferente: o assassinato será à vista de todos. Os Traidores escrevem três nomes para os caixões; um deles será pregado.');
 
     const human = traitors.find((p) => this.isHuman(p));
-    if (human) return this.humanTower(traitors, human, humanChoice ?? {}, dungeon, poison, coffinNight);
+    if (human) return this.humanTower(traitors, human, humanChoice ?? {}, dungeon, coffinNight);
 
     // Recrutamento nunca em duas noites seguidas, e quem já recusou não recebe outro convite.
     const candidates = faithful.filter((p) => !context.declinedIds.includes(p.id));
     const lonely = traitors.length === 1 && this.active.length >= 5;
     const reinforce = traitors.length < context.originalTraitors && context.recruitmentsSoFar === 0 && chance(this.rng, 0.45);
-    if (!coffinNight && !dungeon.length && !poison && !context.recruitedLastNight && candidates.length >= 1 && faithful.length >= 2 && (lonely || reinforce)) {
+    if (!coffinNight && !dungeon.length && !context.recruitedLastNight && candidates.length >= 1 && faithful.length >= 2 && (lonely || reinforce)) {
       return this.recruit(traitors, candidates, context.declinedIds.length > 0);
     }
 
     if (dungeon.length) {
-      this.say(SimulationEventKind.SECRET, `A missão limitou a escolha: só ${tokenList(dungeon.length)} podem morrer esta noite.`, dungeon.map((id) => this.byId.get(id)!));
+      this.say(SimulationEventKind.SECRET, `${isFireCircleDay(this.flags, this.day) ? 'O fogo' : 'A missão'} limitou a escolha: só ${tokenList(dungeon.length)} ${dungeon.length > 1 ? 'podem' : 'pode'} morrer esta noite.`, dungeon.map((id) => this.byId.get(id)!));
     }
     this.talk(PhrasePhase.TRAITORS_MEETING, Math.min(4, traitors.length + 1), TOWER_TONES, { speakers: traitors, tower: true });
     const decision = decideMurder(this.rng, this.matrix, traitors, this.active, this.chaos, dungeon);
@@ -987,12 +1257,6 @@ export class SimulationEngine {
     }
     if (!target) return none;
     if (coffinNight) return this.coffins(traitors, target, this.coffinCompanions(traitors, target));
-    if (poison) {
-      this.flags.poisonDay = this.day;
-      const poisoner = weightedPick(this.rng, traitors, (p) => p.traits.deception + 10)!;
-      this.say(SimulationEventKind.SECRET, 'À vista de todos, {user} serviu a taça envenenada a {user1}. Escudo nenhum protege contra veneno.', [poisoner, target], PhraseTone.STRATEGY);
-      return { murderTargetId: target.id, recruitment: null, plainSight: true };
-    }
     this.say(SimulationEventKind.SECRET, 'Decisão tomada: {user} vai morrer esta noite.', [target], PhraseTone.STRATEGY);
     return { murderTargetId: target.id, recruitment: null, plainSight: false };
   }
@@ -1088,7 +1352,7 @@ export class SimulationEngine {
    * Torre com o jogador humano traidor. Ele recruta (carta ou, se estiver sozinho, ultimato)
    * ou propõe a vítima; os outros traidores também propõem e vale a maioria (empate: o humano decide).
    */
-  private humanTower(traitors: SimPlayer[], human: SimPlayer, choice: HumanTowerChoice, dungeon: string[], poison: boolean, coffinNight = false): MeetingDecision {
+  private humanTower(traitors: SimPlayer[], human: SimPlayer, choice: HumanTowerChoice, dungeon: string[], coffinNight = false): MeetingDecision {
     const partners = traitors.filter((p) => p !== human);
     if (partners.length) this.talk(PhrasePhase.TRAITORS_MEETING, Math.min(3, partners.length + 1), TOWER_TONES, { speakers: partners, tower: true });
 
@@ -1138,11 +1402,6 @@ export class SimulationEngine {
     }
     if (wanted && wanted.id !== target.id) {
       this.say(SimulationEventKind.SECRET, '{user} queria {user1}, mas os outros traidores decidiram por {user2}.', [human, wanted, target]);
-    }
-    if (poison) {
-      this.flags.poisonDay = this.day;
-      this.say(SimulationEventKind.SECRET, 'À vista de todos, {user} serviu a taça envenenada a {user1}. Escudo nenhum protege contra veneno.', [human, target], PhraseTone.STRATEGY);
-      return { murderTargetId: target.id, recruitment: null, plainSight: true };
     }
     this.say(SimulationEventKind.SECRET, 'Decisão tomada: {user} vai morrer esta noite.', [target], PhraseTone.STRATEGY);
     return { murderTargetId: target.id, recruitment: null, plainSight: false };
@@ -1239,6 +1498,122 @@ export class SimulationEngine {
     return { murderTargetId: null, recruitment, plainSight: false };
   }
 
+  // ------------------------------------------------------------------ fofoca, combinados e inimizades
+
+  /**
+   * A fofoca anda: o que disseram de alguém chega a ele(a) por quem gosta mais dele(a) do que de quem falou.
+   * Com o jogador no castelo, alguém pode vir contar o que disseram dele. Só acontece uma vez por momento.
+   */
+  gossip(): void {
+    const human = this.active.find((p) => this.isHuman(p));
+    this.narrator.events.push(...spreadGossip(this.rng, this.matrix, this.flags, this.active, human, this.day));
+    if (!human) return;
+    const told = tellHuman(this.rng, this.matrix, this.flags, this.npcs, human, this.day, SimulationEventKind.APPROACH);
+    if (told) this.narrator.events.push(told);
+  }
+
+  /**
+   * Antes dos votos, os combinados: quem tem um alvo forte junta quem confia nele. O combinado que o jogador
+   * aceitou (convite antes da mesa) também conta. Quem assiste vê os combinados; o jogador, só os dele.
+   */
+  private formTablePacts(): void {
+    const feuds = this.flags.feuds ?? [];
+    this.pacts = formPacts(this.rng, this.matrix, this.active, this.humanId, feuds);
+    const pledge = this.flags.human?.votePledge;
+    const human = this.active.find((p) => this.isHuman(p));
+    if (human && pledge?.day === this.day && this.active.some((p) => p.id === pledge.leaderId) && this.active.some((p) => p.id === pledge.targetId)) {
+      const leaderPact = this.pacts.find((p) => p.leaderId === pledge.leaderId && p.targetId === pledge.targetId);
+      if (leaderPact) leaderPact.withHuman = true;
+      else this.pacts = [...this.pacts.filter((p) => p.leaderId !== pledge.leaderId), { leaderId: pledge.leaderId, memberIds: [], targetId: pledge.targetId, withHuman: true }];
+    }
+    for (const pact of this.pacts) {
+      const leader = this.byId.get(pact.leaderId)!;
+      const target = this.byId.get(pact.targetId)!;
+      const members = pact.memberIds.map((id) => this.byId.get(id)!);
+      if (members.length && !this.isHuman(target)) {
+        this.narrator.line(
+          SimulationEventKind.NARRATION,
+          `Antes de votar, {user} fechou com ${tokenList(members.length, 1)}: o voto combinado é {user${members.length + 1}}.`,
+          [leader, ...members, target],
+          PhraseTone.STRATEGY,
+          true,
+        );
+      }
+      if (pact.withHuman && human) {
+        this.narrator.line(SimulationEventKind.NARRATION, '{user} confirma com {user1}, num canto: "Como combinamos. O voto é {user2}."', [leader, human, target], PhraseTone.STRATEGY, true);
+      }
+      // Vira fofoca: quem estava no combinado sabe quem queria tirar quem.
+      if (members.length) {
+        this.recordPactRumor(pact);
+      }
+    }
+  }
+
+  private recordPactRumor(pact: VotePact): void {
+    const list = this.flags.rumors ?? [];
+    this.flags.rumors = [
+      ...list,
+      {
+        id: Math.max(0, ...list.map((r) => r.id)) + 1,
+        day: this.day,
+        phase: GamePhase.ROUND_TABLE,
+        speakerId: pact.leaderId,
+        aboutId: pact.targetId,
+        kind: 'VOTE' as const,
+        witnessIds: [...pact.memberIds],
+        knownBy: [pact.leaderId, ...pact.memberIds],
+      },
+    ].slice(-80);
+  }
+
+  /** Depois dos votos: quem furou o combinado é notado (e o jogador também, se furou o dele). */
+  private settlePacts(votes: readonly SimVote[]): void {
+    const voteOf = (id: string) => votes.find((v) => v.round === 1 && v.voterId === id)?.targetId;
+    for (const pact of this.pacts) {
+      const leader = this.byId.get(pact.leaderId)!;
+      const target = this.byId.get(pact.targetId)!;
+      if (!this.active.some((p) => p.id === leader.id)) continue;
+      for (const id of pact.memberIds) {
+        const member = this.byId.get(id)!;
+        const voted = voteOf(id);
+        if (!voted || voted === target.id) {
+          this.matrix.adjust(leader.id, id, { trust: 4, liking: 2 });
+          continue;
+        }
+        this.matrix.adjust(leader.id, id, { trust: -15, hatred: 10, liking: -6 }, 0.6 + leader.traits.grudge / 125);
+        this.narrator.line(SimulationEventKind.BETRAYAL, '{user} furou o combinado com {user1}: não votou em {user2}.', [member, leader, target], PhraseTone.CONFLICT, true);
+      }
+      const human = this.active.find((p) => this.isHuman(p));
+      if (!pact.withHuman || !human) continue;
+      if (voteOf(human.id) === target.id) {
+        this.matrix.adjust(leader.id, human.id, { trust: 6, liking: 4 });
+        this.narrator.line(SimulationEventKind.ALLIANCE, '{user} e {user1} votaram juntos em {user2}, como tinham combinado.', [leader, human, target], PhraseTone.ALLIANCE, true);
+      } else {
+        this.matrix.adjust(leader.id, human.id, { trust: -18, hatred: 10, liking: -6 }, 0.6 + leader.traits.grudge / 125);
+        this.narrator.line(SimulationEventKind.BETRAYAL, '{user} viu que {user1} não votou em {user2}, como tinham combinado. Não vai esquecer.', [leader, human, target], PhraseTone.CONFLICT, true);
+      }
+    }
+    this.pacts = [];
+  }
+
+  /**
+   * Inimizade mortal: quando o ódio de alguém por outra pessoa passa do ponto (por votos, acusações,
+   * traições de verdade), a mesa inteira percebe. Daí em diante, quem jurou vota nela sempre que pode.
+   */
+  private declareFeud(): void {
+    const feuds = this.flags.feuds ?? [];
+    const found = newFeud(this.matrix, this.active, feuds);
+    if (!found) return;
+    this.flags.feuds = [...feuds, { aId: found.a.id, bId: found.b.id, day: this.day }];
+    this.say(SimulationEventKind.NARRATION, 'Entre {user} e {user1} já não tem volta: {user} jurou que vai tirar {user1} do jogo.', [found.a, found.b], PhraseTone.CONFLICT);
+  }
+
+  /** Alguém com um alvo forte para hoje (para os convites de voto ao jogador). */
+  pactTargetFor(leaderId: string): string | undefined {
+    const leader = this.byId.get(leaderId);
+    return leader ? pactTarget(this.matrix, leader, this.active.filter((p) => !this.isHuman(p)), this.flags.feuds ?? [])?.target.id : undefined;
+  }
+
   // ------------------------------------------------------------------ votação
 
   /** Pontos extras no voto: o que cada um disse na mesa e a caça dos traidores ao jogador humano. */
@@ -1247,13 +1622,26 @@ export class SimulationEngine {
     // Traidores enxergam o jogador humano como a maior ameaça do castelo: pesam um pouco mais contra ele(a).
     const firmness = 1 - this.chaos * 0.5;
     const hunted = (voterId: string, targetId: string) => (targetId === this.humanId && isTraitor(this.byId.get(voterId)!) ? HUMAN_THREAT : 0);
-    return (voterId, targetId) => (this.stances.get(voterId)?.get(targetId) ?? 0) * firmness + hunted(voterId, targetId);
+    // Inimigo mortal: quem jurou alguém vota nele sempre que pode.
+    const feuds = this.flags.feuds ?? [];
+    const sworn = (voterId: string, targetId: string) => (feuds.some((f) => f.aId === voterId && f.bId === targetId) ? FEUD_VOTE : 0);
+    return (voterId, targetId) => (this.stances.get(voterId)?.get(targetId) ?? 0) * firmness + hunted(voterId, targetId) + sworn(voterId, targetId);
   }
 
   /** A maioria de quem acusou alguém em voz alta sustenta a acusação no voto, mesmo com loucura. */
   private decidedVotes(players: readonly SimPlayer[], confessorId?: string, forced?: ReadonlyMap<string, string>): Map<string, string> {
     const decided = new Map(forced ?? []);
     if (confessorId) return decided;
+    // Combinado é combinado: quem fechou um voto quase sempre cumpre (o líder, mais ainda).
+    for (const pact of this.pacts) {
+      if (!players.some((p) => p.id === pact.targetId)) continue;
+      for (const id of [pact.leaderId, ...pact.memberIds]) {
+        const p = players.find((x) => x.id === id);
+        if (!p || this.isHuman(p) || decided.has(id)) continue;
+        const keeps = id === pact.leaderId ? 0.95 : 0.8 + p.traits.loyalty / 500;
+        if (chance(this.rng, keeps - this.chaos * 0.2)) decided.set(id, pact.targetId);
+      }
+    }
     for (const p of players) {
       const accusedId = this.accused(p.id);
       if (!decided.has(p.id) && !this.isHuman(p) && accusedId && players.some((o) => o.id === accusedId) && chance(this.rng, 0.8 - this.chaos * 0.3)) {
@@ -1265,27 +1653,38 @@ export class SimulationEngine {
 
   /**
    * Vota, narra cada voto, revela o banido, deixa as últimas palavras e atualiza os relacionamentos.
-   * Empate com o jogador humano na mesa: para depois da primeira rodada e devolve null;
+   * Empate: cada empatado faz um último apelo e há uma revotação só entre eles (e sem o voto deles).
+   * Com o jogador humano entre quem vota na revotação, para depois dos apelos e devolve null;
    * a revotação acontece quando ele votar (`resumeRevote`).
    */
   private banishmentVote(
     context: Pick<PendingRevote, 'table' | 'round' | 'endgameVotes'>,
     confessorId?: string,
     forced?: ReadonlyMap<string, string>,
-  ): { votes: SimVote[]; banishedId: string } | null {
+  ): Banished | null {
     const players = [...this.active];
     const bias = this.voteBias();
     const decided = this.decidedVotes(players, confessorId, forced);
     const votes = firstVoteRound(this.rng, this.matrix, players, this.chaos, confessorId, decided, bias);
     this.say(SimulationEventKind.NARRATION, 'Hora de votar. Um a um, os nomes são escritos e revelados.');
     this.narrateVotes(votes, 1, confessorId);
+    this.settlePacts(votes);
 
     const leaders = tally(votes, 1).leaders;
-    if (leaders.length <= 1) return this.finishVote({ votes, banishedId: leaders[0], decidedByLot: false });
+    if (leaders.length <= 1) return this.decide({ votes, banishedId: leaders[0] }, context);
 
     const tied = leaders.map((id) => this.byId.get(id)!);
-    this.say(SimulationEventKind.NARRATION, `Empate entre ${tokenList(tied.length)}. Nova votação só entre eles.`, tied);
-    if (this.active.some((p) => this.isHuman(p))) {
+    const voters = revoteVoters(
+      players.map((p) => p.id),
+      leaders,
+    );
+    if (voters.length === 0) {
+      this.say(SimulationEventKind.NARRATION, `Empate entre ${tokenList(tied.length)}: todos à mesa empataram e não sobra ninguém para votar de novo.`, tied);
+      return this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, decided, bias), context);
+    }
+    this.say(SimulationEventKind.NARRATION, `Empate entre ${tokenList(tied.length)}. Cada um faz um último apelo antes da nova votação, só entre eles e sem o voto deles.`, tied);
+    this.lastAppeals(tied);
+    if (this.humanId && voters.includes(this.humanId)) {
       this.flags.pendingRevote = {
         day: this.day,
         ...context,
@@ -1296,23 +1695,194 @@ export class SimulationEngine {
       };
       return null;
     }
-    return this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, decided, bias));
+    return this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, decided, bias), context);
+  }
+
+  /** O último apelo de cada empatado, antes da revotação (o jogador humano fala por conta própria). */
+  private lastAppeals(tied: readonly SimPlayer[]): void {
+    for (const p of tied) {
+      const text = this.isHuman(p) ? '{user} se levanta e faz um último apelo à mesa.' : pickOne(this.rng, LAST_APPEALS)!;
+      this.say(SimulationEventKind.NARRATION, text, [p], PhraseTone.DEFENSE);
+    }
   }
 
   /** Revotação de um empate com o voto do jogador (só entre os empatados). */
-  private resumeRevote(pending: PendingRevote, humanVoteId?: string): { votes: SimVote[]; banishedId: string } {
+  private resumeRevote(pending: PendingRevote, humanVoteId?: string): Banished | null {
     delete this.flags.pendingRevote;
     this.stances.clear();
     for (const [speaker, targets] of Object.entries(pending.stances)) this.stances.set(speaker, new Map(Object.entries(targets)));
     const players = [...this.active];
     const forced = this.humanId && humanVoteId && pending.tiedIds.includes(humanVoteId) ? new Map([[this.humanId, humanVoteId]]) : undefined;
     const decided = this.decidedVotes(players, pending.confessorId, forced);
-    return this.finishRevote(revoteRound(this.rng, this.matrix, players, pending.votes, pending.tiedIds, this.chaos, decided, this.voteBias()));
+    const context = { table: pending.table, round: pending.round, endgameVotes: pending.endgameVotes };
+    return this.finishRevote(revoteRound(this.rng, this.matrix, players, pending.votes, pending.tiedIds, this.chaos, decided, this.voteBias()), context);
   }
 
-  private finishRevote(result: VoteResult): { votes: SimVote[]; banishedId: string } {
+  private finishRevote(result: VoteResult, context: TableContext): Banished | null {
     this.narrateVotes(result.votes, 2);
-    return this.finishVote(result);
+    return this.decide(result, context);
+  }
+
+  /**
+   * A votação acabou: os Baús do Acaso (se o empate persistiu), o Poder do Perdão (se alguém o tem hoje)
+   * e a revelação. Para (devolve null) quando o jogador precisa escolher o baú dele ou decidir o perdão.
+   */
+  private decide(result: VoteResult, context: TableContext): Banished | null {
+    if (!result.chests) return this.pardonOrBanish(result, context);
+    const afterRevote = result.votes.some((v) => v.round > 1);
+    const owners = result.chests.map((c) => c.playerId);
+    if (this.humanId && owners.includes(this.humanId) && this.active.some((p) => this.isHuman(p))) {
+      return this.chestsWithHuman(result.votes, owners, afterRevote, context);
+    }
+    this.openTheChests(result.chests, afterRevote);
+    return this.pardonOrBanish(result, context);
+  }
+
+  /**
+   * Baús do Acaso com o jogador entre os empatados: cada um escolhe o seu, um de cada vez, na ordem sorteada.
+   * Quem vem antes do jogador escolhe agora; depois a mesa espera o baú dele (pendingChests).
+   */
+  private chestsWithHuman(votes: SimVote[], tiedIds: readonly string[], afterRevote: boolean, context: TableContext): null {
+    const order = shuffle(this.rng, tiedIds);
+    this.announceChests(order.map((id) => this.byId.get(id)!), afterRevote);
+    this.say(SimulationEventKind.NARRATION, 'Cada empatado escolhe o seu baú, um de cada vez, na ordem sorteada.');
+    const picks: PendingChests['picks'] = [];
+    for (const id of order) {
+      if (id === this.humanId) break;
+      picks.push(this.npcPicksChest(id, order.length, picks));
+    }
+    this.say(SimulationEventKind.NARRATION, 'Chegou a vez de {user} escolher um baú.', [this.byId.get(this.humanId!)!]);
+    this.flags.pendingChests = { day: this.day, ...context, votes, order, picks };
+    return null;
+  }
+
+  /** Um empatado da simulação escolhe um dos baús livres (a sorte é a mesma em qualquer um). */
+  private npcPicksChest(playerId: string, total: number, taken: PendingChests['picks']): PendingChests['picks'][number] {
+    const free = Array.from({ length: total }, (_, i) => i).filter((i) => !taken.some((t) => t.chest === i));
+    const chest = pickOne(this.rng, free)!;
+    this.say(SimulationEventKind.NARRATION, `{user} escolhe o baú ${chestColor(chest).name}.`, [this.byId.get(playerId)!]);
+    return { chest, playerId };
+  }
+
+  /** O jogador escolheu o baú: quem falta escolhe, os baús se abrem e a mesa segue (o perdão ainda pode vir). */
+  private resumeChests(pending: PendingChests, humanChest?: number): Banished | null {
+    delete this.flags.pendingChests;
+    const total = pending.order.length;
+    const picks = [...pending.picks];
+    const at = pending.order.indexOf(this.humanId ?? '');
+    const free = (i: number) => Number.isInteger(i) && i >= 0 && i < total && !picks.some((p) => p.chest === i);
+    if (at >= 0) {
+      const chest = humanChest !== undefined && free(humanChest) ? humanChest : pickOne(this.rng, Array.from({ length: total }, (_, i) => i).filter(free))!;
+      this.say(SimulationEventKind.NARRATION, `{user} escolhe o baú ${chestColor(chest).name}.`, [this.byId.get(this.humanId!)!]);
+      picks.push({ chest, playerId: this.humanId! });
+    }
+    for (const id of pending.order.slice(at + 1)) picks.push(this.npcPicksChest(id, total, picks));
+    // owners[i] = quem ficou com o baú i; um deles (sorteado com a mesma chance para todos) está vazio.
+    const owners = Array.from({ length: total }, (_, i) => picks.find((p) => p.chest === i)!.playerId);
+    const chests = openChests(this.rng, owners);
+    this.revealChests(chests);
+    const context = { table: pending.table, round: pending.round, endgameVotes: pending.endgameVotes };
+    return this.pardonOrBanish({ votes: pending.votes, banishedId: chests.find((c) => c.empty)!.playerId, chests }, context);
+  }
+
+  /**
+   * O Poder do Perdão (EUA, New Blood): na mesa do dia da missão dos espantalhos, antes da revelação,
+   * quem tem o poder pode perdoar o mais votado. Perdoado(a), ninguém sai e o papel segue em segredo.
+   * O poder não vale para quem o tem. Com o jogador no poder, a mesa espera a decisão dele (pendingPardon).
+   */
+  private pardonOrBanish(result: VoteResult, context: TableContext): Banished | null {
+    const power = this.flags.pardon;
+    const holder = power && !power.resolved && power.day === this.day && context.table === 'ROUND_TABLE' ? this.active.find((p) => p.id === power.holderId) : undefined;
+    const target = this.byId.get(result.banishedId)!;
+    if (!power || !holder) return this.finishVote(result);
+    this.say(
+      SimulationEventKind.NARRATION,
+      'Antes da revelação, o Poder do Perdão: quem guardou mais ouro no campo dos espantalhos pode perdoar {user1} e cancelar o banimento desta noite. O poder é de {user}.',
+      [holder, target],
+    );
+    if (holder.id === target.id) {
+      power.resolved = true;
+      this.say(SimulationEventKind.NARRATION, '{user} tem o poder nas mãos, mas ele não vale para si mesmo(a). O banimento segue.', [holder]);
+      return this.finishVote(result);
+    }
+    if (this.isHuman(holder)) {
+      this.flags.pendingPardon = { day: this.day, votes: result.votes, targetId: target.id, chests: result.chests };
+      return null;
+    }
+    return this.settlePardon(holder, result, this.pardons(holder, target));
+  }
+
+  /** O jogador decidiu o perdão. */
+  private resumePardon(pending: PendingPardon, pardon?: boolean): Banished | null {
+    delete this.flags.pendingPardon;
+    const holder = this.byId.get(this.humanId!)!;
+    return this.settlePardon(holder, { votes: pending.votes, banishedId: pending.targetId, chests: pending.chests }, pardon === true);
+  }
+
+  /** Narra a decisão de quem tem o poder e fecha a mesa: com o perdão, ninguém sai; sem ele, a revelação de sempre. */
+  private settlePardon(holder: SimPlayer, result: VoteResult, pardon: boolean): Banished {
+    const target = this.byId.get(result.banishedId)!;
+    const power = this.flags.pardon!;
+    power.resolved = true;
+    if (!pardon) {
+      this.say(SimulationEventKind.NARRATION, '{user} não usa o poder: o banimento de {user1} segue. O perdão só valia para esta mesa.', [holder, target]);
+      return this.finishVote(result);
+    }
+    power.pardonedId = target.id;
+    this.say(
+      SimulationEventKind.REVEAL,
+      '{user} usa o Poder do Perdão: {user1} está perdoado(a) e continua no jogo. Ninguém é banido(a) esta noite, e o papel de {user1} segue em segredo.',
+      [holder, target],
+    );
+    // Quem foi salvo fica em dívida; quem votou nele(a) olha torto para quem perdoou.
+    this.matrix.adjust(target.id, holder.id, { liking: 20, trust: 18, hatred: -10 });
+    const voters = new Set(result.votes.filter((v) => v.targetId === target.id).map((v) => v.voterId));
+    for (const p of this.active) if (voters.has(p.id) && p.id !== holder.id) this.matrix.adjust(p.id, holder.id, { trust: -5 });
+    this.social.coVoters(result.votes);
+    return { votes: result.votes, banishedId: null, pardonedId: target.id, chests: result.chests };
+  }
+
+  /**
+   * Quem tem o poder perdoa? Traidor salva o parceiro de torre quase sempre e um fiel quase nunca;
+   * fiel perdoa quem conquistou a confiança dele(a), mesmo tendo votado contra (como Shane fez com Victor).
+   */
+  private pardons(holder: SimPlayer, target: SimPlayer): boolean {
+    const rel = this.matrix.get(holder.id, target.id);
+    if (surprises(this.rng, this.chaos, holder)) return chance(this.rng, 0.5);
+    if (isTraitor(holder)) return chance(this.rng, isTraitor(target) ? 0.85 : clamp((rel.liking - 70) / 120, 0, 0.2));
+    return chance(this.rng, clamp((rel.trust - 50) / 40 + (rel.liking - 50) / 120, 0.03, 0.85));
+  }
+
+  /** "O empate persistiu... a decisão vai para os Baús do Acaso" e as regras dos baús. */
+  private announceChests(owners: readonly SimPlayer[], afterRevote: boolean): void {
+    if (afterRevote) this.say(SimulationEventKind.NARRATION, `O empate persistiu entre ${tokenList(owners.length)}. A decisão vai para os Baús do Acaso.`, owners);
+    else this.say(SimulationEventKind.NARRATION, 'A decisão vai para os Baús do Acaso.');
+    this.say(
+      SimulationEventKind.NARRATION,
+      'Um baú para cada empatado: todos guardam um escudo, menos um, que está vazio. Quem abrir o baú vazio é banido(a) na hora. O escudo vale só para este desempate.',
+    );
+  }
+
+  /**
+   * Baús do Acaso: o empate persistiu (ou ninguém pôde votar de novo). Cada empatado fica com um baú
+   * e todos abrem; quem achar o baú vazio é banido(a) na hora. O escudo vale só para este desempate.
+   */
+  private openTheChests(chests: readonly ChestLike[], afterRevote: boolean): void {
+    this.announceChests(chests.map((c) => this.byId.get(c.playerId)!), afterRevote);
+    for (const c of chests) this.say(SimulationEventKind.NARRATION, `{user} fica com o baú ${chestColor(c.chest).name}.`, [this.byId.get(c.playerId)!]);
+    this.revealChests(chests);
+  }
+
+  /** Os baús abrem em ordem sorteada; depois do vazio, os que faltam só confirmam o escudo. */
+  private revealChests(chests: readonly ChestLike[]): void {
+    let emptyFound = false;
+    for (const c of shuffle(this.rng, chests)) {
+      const owner = [this.byId.get(c.playerId)!];
+      const color = chestColor(c.chest).name;
+      if (c.empty) this.say(SimulationEventKind.NARRATION, `{user} abre o baú ${color}... e ele está vazio.`, owner, PhraseTone.EMOTION);
+      else this.say(SimulationEventKind.SHIELD, `{user} abre o baú ${color}: um escudo.${emptyFound ? '' : ' Está a salvo desta vez.'}`, owner);
+      emptyFound ||= c.empty;
+    }
   }
 
   /** Narra os votos de uma rodada; na primeira, cada voto também mexe nos relacionamentos. */
@@ -1337,17 +1907,15 @@ export class SimulationEngine {
     }
   }
 
-  /** Revela o banido, deixa as últimas palavras e atualiza os relacionamentos. */
-  private finishVote({ votes, banishedId, decidedByLot }: VoteResult): { votes: SimVote[]; banishedId: string } {
+  /** Revela o banido, deixa as últimas palavras e atualiza os relacionamentos (os baús já foram abertos). */
+  private finishVote({ votes, banishedId, chests }: VoteResult): Banished {
     const banished = this.byId.get(banishedId)!;
-    if (decidedByLot) this.say(SimulationEventKind.NARRATION, 'O empate persistiu e o destino de {user} foi decidido na sorte.', [banished]);
     const received = votes.filter((v) => v.round === Math.max(...votes.map((x) => x.round)) && v.targetId === banishedId).length;
-    if (this.active.length <= HIDDEN_ROLE_TABLE) return this.finishHiddenVote(banished, votes, received);
+    const verdict = chests ? 'O baú vazio decidiu: {user} foi banido(a)' : `Com ${received} voto(s), {user} foi banido(a)`;
+    if (this.active.length <= HIDDEN_ROLE_TABLE) return this.finishHiddenVote(banished, votes, verdict, chests);
     this.say(
       SimulationEventKind.REVEAL,
-      isTraitor(banished)
-        ? `Com ${received} voto(s), {user} foi banido(a) e revelou: "Eu sou um(a) Traidor(a)."`
-        : `Com ${received} voto(s), {user} foi banido(a) e revelou: "Eu sou Fiel." O castelo errou.`,
+      isTraitor(banished) ? `${verdict} e revelou: "Eu sou um(a) Traidor(a)."` : `${verdict} e revelou: "Eu sou Fiel." O castelo errou.`,
       [banished],
     );
     this.social.coVoters(votes);
@@ -1361,15 +1929,15 @@ export class SimulationEngine {
     this.social.reveal(banished, votes);
     this.judgeHuman(banished);
     this.lastWords(banished);
-    return { votes, banishedId };
+    return { votes, banishedId, chests };
   }
 
   /**
    * Reta final: o banido sai sem revelar o papel. O castelo não aprende nada com o voto
    * (quem assiste sabe; o papel só aparece no fim do jogo).
    */
-  private finishHiddenVote(banished: SimPlayer, votes: SimVote[], received: number): { votes: SimVote[]; banishedId: string } {
-    this.say(SimulationEventKind.NARRATION, `Com ${received} voto(s), {user} foi banido(a). Na reta final não há revelação: {user} deixa a mesa levando o segredo.`, [banished]);
+  private finishHiddenVote(banished: SimPlayer, votes: SimVote[], verdict: string, chests?: ChestLike[]): Banished {
+    this.say(SimulationEventKind.NARRATION, `${verdict}. Na reta final não há revelação: {user} deixa a mesa levando o segredo.`, [banished]);
     this.say(SimulationEventKind.SECRET, isTraitor(banished) ? 'Só quem assiste sabe: {user} era Traidor(a).' : 'Só quem assiste sabe: {user} era Fiel.', [banished]);
     this.social.coVoters(votes);
     this.flags.hiddenRoles = [...(this.flags.hiddenRoles ?? []), banished.id];
@@ -1382,7 +1950,7 @@ export class SimulationEngine {
     };
     this.remove(banished.id);
     this.lastWords(banished);
-    return { votes, banishedId: banished.id };
+    return { votes, banishedId: banished.id, chests };
   }
 
   /** Compara o voto com o que o jogador disse na mesa: quem fala uma coisa e vota em outra é notado. */

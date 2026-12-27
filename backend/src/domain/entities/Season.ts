@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { MISSION_POOLS, MissionPool } from '@traitors/shared';
+import { dynamicsInMode, MISSION_POOLS, MissionPool, planFrom, rebasePlan, samePlan, SeasonDynamics, SeasonPlan } from '@traitors/shared';
 import { GamePhase, SeasonMode, SeasonStatus } from '../enums';
 import { DomainError } from '../errors/DomainError';
-import { requiredText } from './values';
+import { changePlan, PlanChanges } from './SeasonPlan';
+import { MAX_RESERVES } from '../rules';
+import { requiredText, uniqueIds } from './values';
 
-/** De qual temporada do programa (país + número) vêm as missões e reviravoltas simuladas (MIX = todas, embaralhadas). */
+/** A temporada do programa (país + número) que serve de base ao roteiro (MIX = todas, embaralhadas). */
 export { MISSION_POOLS } from '@traitors/shared';
 export type { MissionPool } from '@traitors/shared';
 
@@ -17,13 +19,12 @@ export function normalizeMissionPool(value: string): MissionPool {
 export interface SimulationSettings {
   /** Loucura, de 0 a 100: chance de cada decisão fugir do comportamento esperado. */
   chaos?: number;
+  /** A temporada do programa que serve de base: trocar de base leva o roteiro junto (ver rebasePlan). */
   missionPool?: MissionPool;
+  /** As missões e as dinâmicas (só o que muda). */
+  plan?: PlanChanges;
   /** Modo Jogador: quantas conversas o usuário pode ter em cada momento. */
   interactionLimit?: number;
-  /** Jogadores podem deixar o castelo por motivos pessoais durante a simulação. */
-  withdrawals?: boolean;
-  /** Chance (0 a 100) de os escudos de uma missão ficarem em segredo: a simulação mostra só "?". */
-  hiddenShieldChance?: number;
 }
 
 /** Como a simulação é mostrada: pode mudar a qualquer momento (não muda o jogo). */
@@ -41,14 +42,15 @@ export interface SeasonProps {
   mode: SeasonMode;
   chaos: number;
   missionPool: MissionPool;
+  /** O roteiro: as missões, uma a uma, e as dinâmicas (poderes, reviravoltas e acontecimentos). */
+  plan: SeasonPlan;
   interactionLimit: number;
-  withdrawals: boolean;
-  /** Chance (0 a 100) de os escudos de cada missão ficarem misteriosos. */
-  hiddenShieldChance: number;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama: boolean;
   /** Mostrar as falas da biblioteca de frases. */
   showPhrases: boolean;
+  /** O banco de personagens (da biblioteca): de onde sai quem entra no meio do jogo (dinâmica Convidado Surpresa). */
+  reserveIds: string[];
   /** Memória da simulação automática entre fases (reviravoltas já usadas etc.). */
   simState: Record<string, unknown>;
   status: SeasonStatus;
@@ -74,7 +76,7 @@ export interface PrizeSettings {
 export class Season {
   constructor(private readonly props: SeasonProps) {}
 
-  static create(input: { name: string; ownerId: string; castId?: string | null; mode?: SeasonMode } & PrizeSettings & SimulationSettings & DisplaySettings): Season {
+  static create(input: { name: string; ownerId: string; castId?: string | null; mode?: SeasonMode; reserveIds?: readonly string[] } & PrizeSettings & SimulationSettings & DisplaySettings): Season {
     const season = new Season({
       id: randomUUID(),
       name: '',
@@ -82,11 +84,11 @@ export class Season {
       mode: input.mode ?? SeasonMode.MANUAL,
       chaos: 0,
       missionPool: 'US_S3',
+      plan: planFrom('US_S3'),
       interactionLimit: 3,
-      withdrawals: true,
-      hiddenShieldChance: 0,
       drama: false,
       showPhrases: true,
+      reserveIds: [],
       simState: {},
       status: SeasonStatus.SETUP,
       currentDay: null,
@@ -103,6 +105,7 @@ export class Season {
     season.configurePrize(input);
     season.configureSimulation(input);
     season.configureDisplay(input);
+    if (input.reserveIds) season.configureReserves(input.reserveIds);
     return season;
   }
 
@@ -113,10 +116,12 @@ export class Season {
   get mode(): SeasonMode { return this.props.mode; }
   get chaos(): number { return this.props.chaos; }
   get missionPool(): MissionPool { return this.props.missionPool; }
+  get plan(): SeasonPlan { return this.props.plan; }
+  /** As dinâmicas que valem nesta temporada, cada uma com os seus ajustes (as desligadas não aparecem). */
+  get dynamics(): SeasonDynamics { return dynamicsInMode(this.props.plan.dynamics, this.props.mode); }
   get interactionLimit(): number { return this.props.interactionLimit; }
-  get withdrawals(): boolean { return this.props.withdrawals; }
-  get hiddenShieldChance(): number { return this.props.hiddenShieldChance; }
   get showPhrases(): boolean { return this.props.showPhrases; }
+  get reserveIds(): readonly string[] { return this.props.reserveIds; }
   get simState(): Record<string, unknown> { return this.props.simState; }
   get status(): SeasonStatus { return this.props.status; }
   get currentDay(): number | null { return this.props.currentDay; }
@@ -146,39 +151,28 @@ export class Season {
     this.props.mode = mode;
   }
 
-  /** Loucura e missões: só antes do início. */
+  /** Loucura, conversas, missões e dinâmicas: só antes do início. */
   configureSimulation(settings: SimulationSettings): void {
-    const changing =
-      (settings.chaos !== undefined && settings.chaos !== this.props.chaos) ||
-      (settings.missionPool !== undefined && settings.missionPool !== this.props.missionPool) ||
-      (settings.interactionLimit !== undefined && settings.interactionLimit !== this.props.interactionLimit) ||
-      (settings.withdrawals !== undefined && settings.withdrawals !== this.props.withdrawals) ||
-      (settings.hiddenShieldChance !== undefined && settings.hiddenShieldChance !== this.props.hiddenShieldChance);
-    if (!changing) return;
-    if (!this.isInSetup()) throw new DomainError('Loucura, missões, desistências e escudos misteriosos só podem mudar antes do início');
-    if (settings.withdrawals !== undefined) this.props.withdrawals = settings.withdrawals;
-    if (settings.hiddenShieldChance !== undefined) {
-      if (!Number.isInteger(settings.hiddenShieldChance) || settings.hiddenShieldChance < 0 || settings.hiddenShieldChance > 100) {
-        throw new DomainError('A chance de escudo misterioso vai de 0% a 100%');
-      }
-      this.props.hiddenShieldChance = settings.hiddenShieldChance;
+    const { chaos = this.props.chaos, interactionLimit = this.props.interactionLimit, missionPool = this.props.missionPool } = settings;
+    if (!MISSION_POOLS.includes(missionPool)) throw new DomainError('Conjunto de missões inválido');
+    const plan = changePlan(rebasePlan(this.props.plan, this.props.missionPool, missionPool), settings.plan ?? {});
+    const same = chaos === this.props.chaos && interactionLimit === this.props.interactionLimit && missionPool === this.props.missionPool && samePlan(plan, this.props.plan);
+    if (same) return;
+    if (!this.isInSetup()) throw new DomainError('Loucura, conversas, missões e dinâmicas só podem mudar antes do início');
+    if (!Number.isInteger(chaos) || chaos < 0 || chaos > 100) throw new DomainError('A loucura vai de 0% a 100%');
+    if (!Number.isInteger(interactionLimit) || interactionLimit < 0 || interactionLimit > 20) {
+      throw new DomainError('O limite de conversas vai de 0 a 20 por momento');
     }
-    if (settings.chaos !== undefined) {
-      if (!Number.isInteger(settings.chaos) || settings.chaos < 0 || settings.chaos > 100) {
-        throw new DomainError('A loucura vai de 0% a 100%');
-      }
-      this.props.chaos = settings.chaos;
-    }
-    if (settings.interactionLimit !== undefined) {
-      if (!Number.isInteger(settings.interactionLimit) || settings.interactionLimit < 0 || settings.interactionLimit > 20) {
-        throw new DomainError('O limite de conversas vai de 0 a 20 por momento');
-      }
-      this.props.interactionLimit = settings.interactionLimit;
-    }
-    if (settings.missionPool !== undefined) {
-      if (!MISSION_POOLS.includes(settings.missionPool)) throw new DomainError('Conjunto de missões inválido');
-      this.props.missionPool = settings.missionPool;
-    }
+    Object.assign(this.props, { chaos, interactionLimit, missionPool, plan });
+  }
+
+  /** O banco de personagens que podem entrar no meio do jogo: só antes do início. */
+  configureReserves(characterIds: readonly string[]): void {
+    const ids = uniqueIds(characterIds);
+    if (ids.join() === this.props.reserveIds.join()) return;
+    if (!this.isInSetup()) throw new DomainError('O banco de personagens só pode mudar antes do início');
+    if (ids.length > MAX_RESERVES) throw new DomainError(`O banco tem no máximo ${MAX_RESERVES} personagens`);
+    this.props.reserveIds = ids;
   }
 
   /** Drama e falas: só mudam o que aparece na tela, então valem a qualquer momento. */
@@ -230,5 +224,5 @@ export class Season {
     this.props.finishedAt = new Date();
   }
 
-  toJSON(): SeasonProps { return { ...this.props, simState: { ...this.props.simState } }; }
+  toJSON(): SeasonProps { return { ...this.props, plan: structuredClone(this.props.plan), reserveIds: [...this.props.reserveIds], simState: { ...this.props.simState } }; }
 }

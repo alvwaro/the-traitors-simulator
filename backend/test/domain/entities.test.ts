@@ -19,16 +19,16 @@ import {
   User,
   normalizeMissionPool,
 } from '../../src/domain/entities';
-import { UserRole } from '@traitors/shared';
+import { planFrom, UserRole } from '@traitors/shared';
 import { EndgameChoice, GamePhase, PhrasePhase, PhraseTone, PlayerRole, PlayerStatus, PrizeTransactionType, RoundTableKind, SeasonMode } from '../../src/domain/enums';
 import { PhaseFlowPolicy, WinnerPolicy } from '../../src/domain/services';
 import { ensureBanishedMatchesVotes } from '../../src/application/services/roundTableVotes';
 
 describe('regras das entidades', () => {
   it('temporada: configurações só antes do início e validação de cada uma', () => {
-    const season = Season.create({ name: '  Castelo  ', ownerId: 'u1', mode: SeasonMode.AUTOMATIC, chaos: 30, missionPool: 'UK_S2', withdrawals: false });
+    const season = Season.create({ name: '  Castelo  ', ownerId: 'u1', mode: SeasonMode.AUTOMATIC, chaos: 30, missionPool: 'UK_S2', plan: { dynamics: { PARDON: {} } } });
     expect(season.name).toBe('Castelo');
-    expect(season.withdrawals).toBe(false);
+    expect(season.dynamics).toEqual({ PARDON: {} });
     expect(season.toJSON()).toMatchObject({ drama: false, showPhrases: true });
     expect(() => season.rename(' ')).toThrow();
     expect(() => season.configureSimulation({ chaos: 101 })).toThrow();
@@ -78,6 +78,12 @@ describe('regras das entidades', () => {
     expect(() => table.castEndgameVote('a', EndgameChoice.END_GAME)).toThrow();
     table.banish('b');
     expect(() => table.banish('c')).toThrow();
+    // Baús do Acaso: exatamente um vazio, e quem ficou com ele é o banido da mesa.
+    expect(() => table.settleWithChests([{ chest: 0, playerId: 'b', empty: false }, { chest: 1, playerId: 'c', empty: false }])).toThrow(/Exatamente um/);
+    expect(() => table.settleWithChests([{ chest: 0, playerId: 'b', empty: false }, { chest: 1, playerId: 'c', empty: true }])).toThrow(/baú vazio/);
+    table.settleWithChests([{ chest: 0, playerId: 'b', empty: true }, { chest: 1, playerId: 'c', empty: false }]);
+    expect(table.toJSON().chests.map((c) => [c.chest, c.playerId, c.empty])).toEqual([[0, 'b', true], [1, 'c', false]]);
+    expect(() => table.settleWithChests([{ chest: 0, playerId: 'b', empty: true }])).toThrow(/já foram abertos/);
     const endgame = RoundTable.create({ dayId: 'd', kind: RoundTableKind.ENDGAME, sequence: 2 });
     endgame.castEndgameVote('a', EndgameChoice.END_GAME);
     expect(() => endgame.castEndgameVote('a', EndgameChoice.BANISH_AGAIN)).toThrow();
@@ -151,7 +157,7 @@ describe('regras das entidades', () => {
     const place = { area: PublicationArea.FAN, country: null };
     const snapshot = { characters: [], relationships: [] };
     expect(() => Publication.publish({ name: 'Sem configurações', snapshot, source: season, publisherId: 'u', place })).toThrow(/configurações/);
-    const settings = { mode: SeasonMode.MANUAL, chaos: 0, missionPool: 'US_S4' as const, interactionLimit: 3, withdrawals: true, hiddenShieldChance: 0, currency: 'USD', initialPrizePot: 0, maxPrizePot: null, drama: false, showPhrases: true };
+    const settings = { mode: SeasonMode.MANUAL, chaos: 0, missionPool: 'US_S4' as const, plan: planFrom('US_S4'), interactionLimit: 3, currency: 'USD', initialPrizePot: 0, maxPrizePot: null, drama: false, showPhrases: true };
     const published = Publication.publish({ name: 'Com configurações', snapshot, season: settings, source: season, publisherId: 'u', place });
     expect(published.toJSON()).toMatchObject({ kind: 'SEASON', seasonId: 's1', season: settings, area: 'FAN', country: null });
   });
