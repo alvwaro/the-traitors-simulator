@@ -41,7 +41,10 @@ export function EliminationReveal({ elimination, onClose }: Readonly<{ eliminati
           <Portrait name={elimination.player.name} imageUrl={elimination.player.imageUrl} status={elimination.kind} size="xl" hideName />
           <p className={styles.headline}>{HEADLINE[elimination.kind](elimination.player.name)}</p>
           {elimination.roleHidden ? (
-            <p className={styles.role}>Saiu sem revelar o papel. A verdade só aparece no fim do jogo.</p>
+            <>
+              <p className={cx(styles.role, styles.secret)}>Papel em segredo</p>
+              <p className={styles.detail}>Saiu sem revelar se era Traidor(a) ou Fiel. A verdade só aparece no fim do jogo.</p>
+            </>
           ) : (
             <p className={cx(styles.role, traitor ? styles.traitor : styles.faithful)}>{traitor ? 'Era um(a) Traidor(a)' : 'Era um(a) Fiel'}</p>
           )}

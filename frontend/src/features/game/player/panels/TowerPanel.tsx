@@ -61,7 +61,7 @@ export function TowerPanel({ me, onResult }: Readonly<{ me: PlayerView; onResult
       <h3 className={styles.panelTitle}>
         <DaggerIcon size={14} /> A torre
       </h3>
-      {me.dungeonIds.length > 0 && <p className={styles.panelHint}>A masmorra limita a escolha: só os condenados podem morrer esta noite.</p>}
+      {me.dungeonIds.length > 0 && <p className={styles.panelHint}>A escolha é limitada: só quem ficou em perigo hoje pode morrer esta noite.</p>}
       {mode === 'COFFIN' && <CoffinPicker me={me} players={everyone} selected={coffins} onToggle={toggleCoffin} />}
       {mode !== 'COFFIN' && <ModePicker me={me} mode={picked} onChange={setPicked} />}
       <p className={styles.panelHint}>{HINT[mode]}</p>

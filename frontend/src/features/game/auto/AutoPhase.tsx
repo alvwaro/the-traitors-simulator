@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { PortraitGrid } from '../../../components/player/PortraitGrid';
-import { eventsAsConversations, eventsOf } from '../../../domain/events';
+import { eventsAsConversations, momentEventsOf } from '../../../domain/events';
 import type { GamePhase } from '../../../domain/enums';
+import { FREE_MOMENTS, momentOf } from '../../../domain/moments';
+import type { SpecialMoment } from '../../../domain/special';
 import { useGame } from '../context/GameContext';
 import { ArrivalPhase } from '../phases/ArrivalPhase';
 import { BreakfastNews } from '../phases/BreakfastPhase';
@@ -31,11 +33,28 @@ const PROMPT: Partial<Record<GamePhase, string>> = {
   ENDGAME_ROUND_TABLE: 'Simule a reta final: a última mesa redonda (sem revelação) e o Fogo da Verdade, onde todos precisam concordar para encerrar.',
 };
 
+const SPECIAL_PROMPT: Record<SpecialMoment, string> = {
+  DINNER: 'Esta noite não há torre: simule o jantar em que alguém vai aceitar o veneno, à vista de todos.',
+  FIRE_CIRCLE: 'Hoje não há mesa redonda: simule o Círculo de Fogo, em que cada pessoa salva acende a tocha da próxima.',
+};
+
+/** O convite de cada momento livre. */
+const FREE_PROMPT: Record<string, string> = {
+  ARRIVAL_MORNING: 'A manhã no castelo: simule para ver quem procura quem longe do salão.',
+  MORNING: 'A manhã no castelo: simule para ouvir as conversas entre o café e a missão.',
+  AFTERNOON: 'A tarde no castelo: simule para ouvir o que se combina antes da noite.',
+  EVENING: 'Antes de a noite cair, simule para ouvir o que ficou de hoje pelos cantos do castelo.',
+};
+
 /** Palco de uma temporada automática: resultado da fase + a narrativa do que aconteceu. */
 export function AutoPhase() {
   const { state, today, playersById } = useGame();
   const phase = state.phase!;
-  const events = useMemo(() => eventsOf(today, phase), [today, phase]);
+  const moment = momentOf(state);
+  const since = moment?.since ?? 0;
+  const events = useMemo(() => momentEventsOf(today, phase, since), [today, phase, since]);
+  // Momento livre: só as conversas (o resultado da fase é do próximo).
+  const free = !!moment && FREE_MOMENTS.includes(moment.key);
   const simulated = useGame().state.phaseSimulated;
   // Modo Jogador com drama (inclusive depois de sair do jogo): a história aparece aos poucos.
   const drama = useDrama();
@@ -50,22 +69,30 @@ export function AutoPhase() {
 
   // Fotos sempre no topo; no café, só depois de simular (antes, entregariam quem morreu). No drama, só no fim.
   const playing = !!drama && !drama.done;
-  const showResult = (phase !== 'BREAKFAST' || simulated) && !playing;
+  const showResult = (phase !== 'BREAKFAST' || simulated) && !playing && !free;
   const finalRounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
   const shown = drama ? storyPrefix(events, drama.shown) : events;
   return (
     <>
       {showResult && <PhaseResult phase={phase} simulated={simulated} />}
-      {!simulated && <p className={styles.prompt}>{PROMPT[phase]}</p>}
-      {simulated && phase === 'ENDGAME_ROUND_TABLE' && !playing && <EndgameFeed events={events} rounds={finalRounds} playersById={playersById} />}
-      {simulated && (phase !== 'ENDGAME_ROUND_TABLE' || playing) && <EventFeed events={shown} playersById={playersById} />}
+      {!simulated && shown.length > 0 && <EventFeed events={shown} playersById={playersById} />}
+      {!simulated && <p className={styles.prompt}>{promptOf(phase, free ? moment.key : null, state.special ?? null)}</p>}
+      {simulated && phase === 'ENDGAME_ROUND_TABLE' && <EndgameFeed events={shown} rounds={playing ? [] : finalRounds} playersById={playersById} />}
+      {simulated && phase !== 'ENDGAME_ROUND_TABLE' && <EventFeed events={shown} playersById={playersById} />}
       {simulated && <DramaControls />}
     </>
   );
 }
 
+function promptOf(phase: GamePhase, freeKey: string | null, special: SpecialMoment | null): string | undefined {
+  if (freeKey) return FREE_PROMPT[freeKey];
+  return special ? SPECIAL_PROMPT[special] : PROMPT[phase];
+}
+
 export function PhaseResult({ phase, simulated }: Readonly<{ phase: GamePhase; simulated: boolean }>) {
   const { state, today } = useGame();
+  // O jantar e o Círculo de Fogo não têm vítima nem banido: a narrativa já conta tudo.
+  if (state.special) return null;
   switch (phase) {
     case 'ARRIVAL':
       return <ArrivalPhase />;

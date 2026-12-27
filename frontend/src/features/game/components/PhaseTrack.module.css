@@ -61,6 +61,29 @@
   border-color: var(--text);
 }
 
+/* Sete momentos: rótulos de duas linhas em vez de cortar o nome. */
+.moments .step {
+  padding: 0.6rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.moments .label {
+  white-space: normal;
+  line-height: 1.15;
+}
+
+@media (max-width: 1000px) {
+  .moments {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  }
+  .moments .step {
+    justify-content: flex-start;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
 @media (max-width: 640px) {
   .track {
     grid-auto-flow: row;

@@ -1,10 +1,11 @@
 import { fireAndForget } from '../../../lib/async';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { phaseLabel } from '../../../domain/labels';
+import { currentLabel } from '../../../domain/special';
 import { formatMoney, toRoman } from '../../../lib/format';
 import { DeleteSeasonModal, EditSeasonModal } from '../../seasons/components/SeasonModals';
 import { useGame } from '../context/GameContext';
+import { useMoment } from '../context/MomentContext';
 import { useScoreboard } from '../drama/DramaContext';
 import styles from './GameHeader.module.css';
 
@@ -15,6 +16,7 @@ export function GameHeader() {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const score = useScoreboard();
+  const { moment } = useMoment();
 
   return (
     <header className={styles.header}>
@@ -29,7 +31,7 @@ export function GameHeader() {
         </button>
       </p>
       <h1 className={styles.day}>Dia {toRoman(state.day ?? 1)}</h1>
-      {state.phase && <p className={styles.phase}>{phaseLabel[state.phase]}</p>}
+      {state.phase && <p className={styles.phase}>{moment?.label ?? currentLabel(state)}</p>}
 
       <dl className={styles.stats}>
         <div className={styles.stat}>

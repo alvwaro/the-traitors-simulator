@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { DayHistory, GameState, Phrase, Player, SeasonHistory } from '../../../domain/models';
+import { CastAsOfProvider } from '../auto/CastAsOf';
 
 export interface GameContextValue {
   seasonId: string;
@@ -43,7 +44,11 @@ export function GameProvider({ seasonId, state, history, phrases, refresh, child
     };
   }, [seasonId, state, history, phrases, refresh]);
 
-  return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
+  return (
+    <GameContext.Provider value={value}>
+      <CastAsOfProvider history={history}>{children}</CastAsOfProvider>
+    </GameContext.Provider>
+  );
 }
 
 export function useGame(): GameContextValue {

@@ -335,13 +335,15 @@
 
 /* reta final: a última mesa redonda e cada rodada do Fogo da Verdade em blocos separados */
 .stage {
-  display: grid;
-  gap: 1rem;
-  margin-top: 2rem;
-  padding: 1.2rem 1.25rem 1.4rem;
+  margin-top: 1.25rem;
+  padding: 0 1.25rem;
   background: var(--bg);
   border: 1px solid var(--border-strong);
   border-top: 3px solid var(--gold);
+}
+
+.stage[open] {
+  padding-bottom: 1.4rem;
 }
 
 .stageFire {
@@ -349,49 +351,38 @@
 }
 
 .stageTitle {
-  font-size: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 1rem 0;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-align: center;
-  text-transform: uppercase;
   color: var(--gold);
+  cursor: pointer;
+}
+
+.stageTitle > span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-right: 0.7em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.1em) rotate(-45deg);
+}
+
+.stage[open] > .stageTitle > span:first-child::before {
+  transform: translateY(-0.2em) rotate(45deg);
+}
+
+.stageOut {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .stage .feed {
   margin-top: 0;
-}
-
-/* reta final: a última mesa e o Fogo da Verdade em páginas separadas */
-.stageTabs {
-  display: flex;
-  gap: 0.25rem;
-  margin-top: 2rem;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-}
-
-.stageTab {
-  padding: 0.6rem 1rem;
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  border-bottom: 3px solid transparent;
-  margin-bottom: -1px;
-  cursor: pointer;
-}
-
-.stageTab:hover {
-  color: var(--text);
-}
-
-.stageTabOn {
-  color: var(--text);
-  border-bottom-color: var(--gold);
-}
-
-.stageTabs + .stage {
-  margin-top: 1rem;
 }

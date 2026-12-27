@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Loading } from '../../../components/ui/States';
 import { seasonStatusLabel } from '../../../domain/labels';
 import { useResource } from '../../../hooks/useResource';
 import { formatMoney } from '../../../lib/format';
+import { CastAsOfProvider } from '../../game/auto/CastAsOf';
 import { DayChronicle } from '../components/DayChronicle';
 import styles from '../components/Chronicle.module.css';
 
@@ -46,7 +47,11 @@ export function HistoryPage() {
         {days.length === 0 ? (
           <EmptyState title="Nada foi registrado ainda" />
         ) : (
-          days.map((day) => <DayChronicle key={day.day.id} day={day} playersById={playersById} currency={season.currency} />)
+          <CastAsOfProvider history={history.data}>
+            {days.map((day) => (
+              <DayChronicle key={day.day.id} day={day} playersById={playersById} currency={season.currency} />
+            ))}
+          </CastAsOfProvider>
         )}
 
         {prizeTransactions.length > 0 && (

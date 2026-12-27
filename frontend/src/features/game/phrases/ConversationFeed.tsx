@@ -32,11 +32,12 @@ function saveCount(key: string, count: number) {
   }
 }
 
-/** Conversas simuladas entre os personagens ativos, com as frases da biblioteca. */
-export function ConversationFeed({ phase }: Readonly<{ phase: PhrasePhase }>) {
+/** Conversas simuladas entre os personagens ativos, com as frases da biblioteca. `moment`: o momento livre em que acontecem (as falas são outras). */
+export function ConversationFeed({ phase, moment }: Readonly<{ phase: PhrasePhase; moment?: string }>) {
+  const scene = moment ? `${phase}:${moment}` : phase;
   const { state, seasonId, phrases } = useGame();
   const [draw, setDraw] = useState(0);
-  const storageKey = `traitors:conversas:${seasonId}:${state.day}:${phase}`;
+  const storageKey = `traitors:conversas:${seasonId}:${state.day}:${scene}`;
   const [count, setCount] = useState(() => readCount(storageKey));
 
   const conversations = useMemo(
@@ -45,9 +46,9 @@ export function ConversationFeed({ phase }: Readonly<{ phase: PhrasePhase }>) {
         templates: phrases.filter((p) => p.phase === phase).map((p) => p.text),
         players: state.activePlayers,
         count,
-        seed: `${seasonId}:${state.day}:${phase}:${draw}`,
+        seed: `${seasonId}:${state.day}:${scene}:${draw}`,
       }),
-    [phrases, state.activePlayers, seasonId, state.day, phase, draw, count],
+    [phrases, state.activePlayers, seasonId, state.day, phase, scene, draw, count],
   );
 
   useShareConversations(conversations);

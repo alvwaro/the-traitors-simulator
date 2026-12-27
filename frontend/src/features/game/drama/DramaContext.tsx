@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { eventsOf, isTalk } from '../../../domain/events';
-import type { SimulationEventRecord } from '../../../domain/models';
+import { isTalk, momentEventsOf } from '../../../domain/events';
+import { momentOf } from '../../../domain/moments';
+import type { PlayerView, SimulationEventRecord } from '../../../domain/models';
 import { useGame } from '../context/GameContext';
 
 /** O passo a passo de um momento no modo drama. */
@@ -52,8 +53,11 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { seasonId, state, today } = useGame();
   const phase = state.phase;
   const on = state.season.mode === 'PLAYER' && !!state.season.drama && !!phase && phase !== 'FINALE';
-  const total = useMemo(() => (phase ? eventsOf(today, phase).filter((e) => !isTalk(e)).length : 0), [today, phase]);
-  const key = `drama:${seasonId}:${state.day}:${phase}`;
+  // Cada momento conta só a própria história (e guarda o próprio progresso).
+  const moment = momentOf(state);
+  const since = moment?.since ?? 0;
+  const total = useMemo(() => (phase ? momentEventsOf(today, phase, since).filter((e) => !isTalk(e)).length : 0), [today, phase, since]);
+  const key = `drama:${seasonId}:${state.day}:${phase}${moment ? `:${moment.key}` : ''}`;
   const [progress, setProgress] = useState(() => ({ key, seen: readSeen(key) }));
   // Outro momento: retoma o que já foi visto nele (sem piscar o progresso do anterior).
   const seen = progress.key === key ? progress.seen : readSeen(key);
@@ -98,35 +102,45 @@ export function storyPrefix(events: readonly SimulationEventRecord[], shown: num
 }
 
 /**
- * Prêmio, quem está no castelo e eliminados. No drama, os números ficam como estavam até a história
- * do momento terminar (senão entregariam a missão, o banimento ou quem não desceu para o café).
- * No café, a morte da noite já está no estado antes de simular: o placar só muda depois da revelação.
+ * No drama, o que está sempre à vista (o placar, o seu cartão) fica como estava até a história do momento
+ * terminar: senão entregaria a missão, o banimento ou quem não desceu para o café.
+ * No café, a morte da noite já está no estado antes de simular: só muda depois da revelação.
  */
-export function useScoreboard(): Scoreboard {
+function useSettled<T extends object>(name: string, live: T, valid: (saved: Partial<T>) => boolean): T {
   const { seasonId, state } = useGame();
   const drama = useDrama();
-  const { prizePot } = state;
-  const active = state.activePlayers.length;
-  const eliminated = state.eliminatedPlayers.length;
   const settled = !drama || (state.phaseSimulated ? drama.done : state.phase !== 'BREAKFAST');
-  const key = `drama-score:${seasonId}`;
+  const key = `${name}:${seasonId}`;
+  const now = JSON.stringify(live);
 
   useEffect(() => {
-    if (settled) write(key, JSON.stringify({ prizePot, active, eliminated }));
-  }, [settled, key, prizePot, active, eliminated]);
+    if (settled) write(key, now);
+  }, [settled, key, now]);
 
-  const live = { prizePot, active, eliminated };
-  if (settled) return live;
-  return parseScoreboard(read(key)) ?? live;
+  return settled ? live : (parseSaved(read(key), valid) ?? live);
 }
 
-function parseScoreboard(raw: string | null): Scoreboard | null {
+function parseSaved<T extends object>(raw: string | null, valid: (saved: Partial<T>) => boolean): T | null {
   if (!raw) return null;
   try {
-    const value = JSON.parse(raw) as Partial<Scoreboard>;
-    const numbers = [value.prizePot, value.active, value.eliminated];
-    return numbers.every((n) => typeof n === 'number') ? (value as Scoreboard) : null;
+    const saved = JSON.parse(raw) as Partial<T>;
+    return valid(saved) ? (saved as T) : null;
   } catch {
     return null;
   }
+}
+
+/** Prêmio, quem está no castelo e eliminados. */
+export function useScoreboard(): Scoreboard {
+  const { state } = useGame();
+  const live = { prizePot: state.prizePot, active: state.activePlayers.length, eliminated: state.eliminatedPlayers.length };
+  return useSettled('drama-score', live, (s) => [s.prizePot, s.active, s.eliminated].every((n) => typeof n === 'number'));
+}
+
+/** O que o seu cartão mostra e a história pode mudar: o papel, as alianças (sem quem saiu) e o placar das acusações. */
+type CardFacts = Pick<PlayerView, 'role' | 'alliances' | 'record'>;
+
+/** O seu cartão: o aliado banido e a acusação certeira só mudam nele depois de contados. */
+export function useCardFacts({ role, alliances, record }: PlayerView): CardFacts {
+  return useSettled<CardFacts>('drama-card', { role, alliances, record }, (s) => !!s.role && Array.isArray(s.alliances) && typeof s.record?.hits === 'number');
 }

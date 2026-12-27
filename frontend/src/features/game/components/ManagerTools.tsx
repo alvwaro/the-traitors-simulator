@@ -4,7 +4,6 @@ import { Button } from '../../../components/ui/Button';
 import { Field, Input, Select } from '../../../components/ui/Form';
 import { ConfirmModal } from '../../../components/ui/Modal';
 import { Panel } from '../../../components/ui/Panel';
-import { GamePhase } from '../../../domain/enums';
 import { ENDGAME_MAX_ACTIVE_PLAYERS } from '../../../domain/rules';
 import { useAction } from '../../../hooks/useAction';
 import { formatMoney } from '../../../lib/format';
@@ -12,10 +11,9 @@ import type { PrizeAdjustmentInput } from '../../../services/api/SeasonService';
 import { SaveAsCastModal } from '../../seasons/components/SaveAsCastModal';
 import { useGame } from '../context/GameContext';
 import { EliminationReveal, type Elimination } from './EliminationReveal';
+import { ENDGAME_PHASES, StartEndgameButton } from './EndgameCall';
 import styles from './ManagerTools.module.css';
 import { fireAndForget } from '../../../lib/async';
-
-const ENDGAME_PHASES: GamePhase[] = [GamePhase.BREAKFAST, GamePhase.MISSION, GamePhase.ROUND_TABLE, GamePhase.TRAITORS_MEETING];
 
 /** Ações fora do fluxo normal, no fim da página. */
 export function ManagerTools() {
@@ -27,7 +25,8 @@ export function ManagerTools() {
     <Panel title="Ferramentas" actions={<Button variant="ghost" size="sm" onClick={() => setSavingCast(true)}>Salvar elenco como cast</Button>}>
       {running && (
         <div className={styles.grid}>
-          <EndgameControl />
+          {/* Na temporada manual, a final começa pelo convite à vista (EndgameCall), fora daqui. */}
+          {state.season.mode !== 'MANUAL' && <EndgameControl />}
           <PrizeAdjustment />
           <Withdrawal />
         </div>
@@ -38,10 +37,7 @@ export function ManagerTools() {
 }
 
 function EndgameControl() {
-  const { state, seasonId, refresh } = useGame();
-  const { game } = useServices();
-  const [confirming, setConfirming] = useState(false);
-  const start = useAction(() => game.startEndgame(seasonId), { success: 'A final começou' });
+  const { state } = useGame();
   const remaining = state.activePlayers.length;
 
   if (state.season.status === 'ENDGAME') {
@@ -62,22 +58,7 @@ function EndgameControl() {
       <p className={styles.note}>
         {enoughPlayers ? `${remaining} jogadores restantes.` : `Libera com ${ENDGAME_MAX_ACTIVE_PLAYERS} jogadores (restam ${remaining}).`}
       </p>
-      <Button variant="danger" disabled={!allowed} onClick={() => setConfirming(true)}>
-        Iniciar a final
-      </Button>
-      <ConfirmModal
-        open={confirming}
-        title="Iniciar a final?"
-        onClose={() => setConfirming(false)}
-        confirmLabel="Iniciar"
-        pending={start.pending}
-        onConfirm={async () => {
-          if (await start.run()) refresh();
-          setConfirming(false);
-        }}
-      >
-        <p>A próxima mesa redonda passa a ser a Mesa Final.</p>
-      </ConfirmModal>
+      <StartEndgameButton disabled={!allowed} />
     </section>
   );
 }

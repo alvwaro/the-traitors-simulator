@@ -5,8 +5,10 @@ import { Button } from '../../../components/ui/Button';
 import { ErrorState, Loading } from '../../../components/ui/States';
 import { useResource } from '../../../hooks/useResource';
 import { GameProvider } from '../context/GameContext';
+import { MomentProvider } from '../context/MomentContext';
 import { DramaProvider } from '../drama/DramaContext';
 import { AdvanceBar } from './AdvanceBar';
+import { EndgameCall } from './EndgameCall';
 import { GameHeader } from './GameHeader';
 import { InfoSection } from './InfoSection';
 import { PhaseStage } from './PhaseStage';
@@ -42,6 +44,7 @@ export function GameView({ seasonId }: Readonly<{ seasonId: string }>) {
 
   return (
     <GameProvider seasonId={seasonId} state={state} history={history} phrases={phrases.data ?? NO_PHRASES} refresh={refresh}>
+      <MomentProvider>
       <DramaProvider>
         <StoryProvider>
           <PortraitStyleProvider value="framed">
@@ -50,6 +53,7 @@ export function GameView({ seasonId }: Readonly<{ seasonId: string }>) {
               <PhaseTrack />
               <PhaseStage />
               <AdvanceBar />
+              <EndgameCall />
               <div className={styles.toggle}>
                 {automatic && (
                   <Button variant="ghost" aria-expanded={showCastle} onClick={() => setShowCastle((v) => !v)}>
@@ -76,6 +80,7 @@ export function GameView({ seasonId }: Readonly<{ seasonId: string }>) {
           </PortraitStyleProvider>
         </StoryProvider>
       </DramaProvider>
+      </MomentProvider>
     </GameProvider>
   );
 }

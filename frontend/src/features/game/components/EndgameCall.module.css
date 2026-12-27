@@ -1,0 +1,21 @@
+/* convite para iniciar a final: a mesma barra do avançar, com o filete da reta final (vermelho) */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.3rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--danger);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.text {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}

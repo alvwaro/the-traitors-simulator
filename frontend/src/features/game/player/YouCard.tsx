@@ -6,14 +6,20 @@ import { statusLabel } from '../../../domain/labels';
 import type { Player, PlayerView } from '../../../domain/models';
 import { cx } from '../../../lib/cx';
 import { useGame } from '../context/GameContext';
+import { useCardFacts } from '../drama/DramaContext';
 import { SeerNote } from './panels/SeerPanels';
 import styles from './Player.module.css';
 
-/** Seu cartão: papel, credibilidade, conversas restantes, alianças e o que o Vidente descobriu. */
+/** Momentos sem conversa (a chegada, a escolha dos traidores, a missão, a noite do fiel): o cartão não mostra a conta. */
+const TALKLESS_MOMENTS = ['ARRIVAL', 'SELECTION', 'MISSION', 'NIGHT'];
+
+/** Seu cartão: papel, credibilidade, conversas restantes, alianças, o que o Vidente descobriu e o Poder do Perdão. */
 export function YouCard({ me, phase }: Readonly<{ me: PlayerView; phase: GamePhase }>) {
   const { playersById } = useGame();
-  const traitor = me.role === 'TRAITOR';
-  const alliances = me.alliances.map((a) => ({ id: a.id, members: a.memberIds.flatMap((id) => playersById.get(id) ?? []) })).filter((a) => a.members.length > 0);
+  const facts = useCardFacts(me);
+  const { record } = facts;
+  const traitor = facts.role === 'TRAITOR';
+  const alliances = facts.alliances.map((a) => ({ id: a.id, members: a.memberIds.flatMap((id) => playersById.get(id) ?? []) })).filter((a) => a.members.length > 0);
   return (
     <div className={cx(styles.you, traitor && styles.youTraitor)}>
       <Portrait name={me.name} imageUrl={me.imageUrl} size="sm" hideName />
@@ -24,12 +30,17 @@ export function YouCard({ me, phase }: Readonly<{ me: PlayerView; phase: GamePha
         </p>
       </div>
       {me.seer && <SeerNote me={me} />}
-      {(me.record.hits > 0 || me.record.misses > 0) && (
+      {me.holdsPardon && (
         <p className={styles.talks}>
-          Acusações certeiras: <strong>{me.record.hits}</strong> · erradas: <strong>{me.record.misses}</strong>
+          <strong>Poder do Perdão:</strong> na mesa redonda de hoje, você pode perdoar o(a) mais votado(a).
         </p>
       )}
-      {(me.canTalk || me.interactionsLeft < me.interactionLimit) && (
+      {(record.hits > 0 || record.misses > 0) && (
+        <p className={styles.talks}>
+          Acusações certeiras: <strong>{record.hits}</strong> · erradas: <strong>{record.misses}</strong>
+        </p>
+      )}
+      {(me.canTalk || (me.interactionsLeft < me.interactionLimit && !TALKLESS_MOMENTS.includes(me.moment?.key ?? ''))) && (
         <p className={styles.talks}>
           <strong>{me.interactionsLeft}</strong> de {me.interactionLimit} conversas neste momento
         </p>

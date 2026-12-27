@@ -14,7 +14,10 @@ export type VoteKind = 'REGULAR' | 'TIE' | 'FINAL_TABLE' | 'FIRE';
 
 const VOTE_TEXT: Record<VoteKind, { title: string; hint: string }> = {
   REGULAR: { title: 'Seu voto', hint: 'Escolha quem você quer banir. Os outros votam ao mesmo tempo; você vê o resultado na hora.' },
-  TIE: { title: 'Empate: vote de novo', hint: 'A mesa empatou. Na revotação, só dá para votar em quem empatou. Se empatar de novo, a sorte decide.' },
+  TIE: {
+    title: 'Empate: vote de novo',
+    hint: 'A mesa empatou e cada empatado fez um último apelo. Na revotação só quem empatou recebe votos, e quem empatou não vota. Se empatar de novo, a decisão vai para os Baús do Acaso.',
+  },
   FINAL_TABLE: {
     title: 'A última mesa redonda',
     hint: 'Sem assassinatos, sem revelação: quem sair hoje leva o segredo. Depois desta mesa vem o Fogo da Verdade.',

@@ -1,74 +1,81 @@
-import { useState } from 'react';
 import type { Player, RoundTableRecord, SimulationEventRecord } from '../../../domain/models';
+import { isTalk } from '../../../domain/events';
 import { cx } from '../../../lib/cx';
-import { EndgameRoundSummary } from '../phases/EndgameRoundTablePhase';
+import { OpenedChests } from '../chests/OpenedChests';
 import { EventFeed } from './EventFeed';
 import styles from './Auto.module.css';
 
 /** A narração que abre cada etapa da reta final (ver SimulationEngine.endgame). */
-const STAGE_START = /^(A última mesa redonda|O Fogo da Verdade)/;
-
-type View = 'TABLE' | 'FIRE';
+const STAGE_START: readonly [kind: Stage['kind'], start: RegExp][] = [
+  ['TABLE', /^A última mesa redonda/],
+  ['FIRE', /^O Fogo da Verdade/],
+  ['REVEAL', /^(Unanimidade no Fogo da Verdade|Fim do jogo)/],
+];
 
 interface Stage {
-  fire: boolean;
+  kind: 'TABLE' | 'FIRE' | 'REVEAL';
+  title: string;
   events: SimulationEventRecord[];
-  /** Posição entre as rodadas da reta final (casa com o registro da mesa). */
-  index: number;
+  /** Quem saiu nesta etapa. */
+  outId?: string;
+}
+
+/** Separa a reta final em etapas, na ordem. O que se conversou depois de uma saída já é da etapa seguinte. */
+function stagesOf(events: readonly SimulationEventRecord[]): { stages: Stage[]; loose: SimulationEventRecord[] } {
+  const stages: Stage[] = [];
+  let loose: SimulationEventRecord[] = [];
+  let fires = 0;
+  for (const e of events) {
+    const kind = e.kind === 'NARRATION' ? STAGE_START.find(([, start]) => start.test(e.text))?.[0] : undefined;
+    const current = stages.at(-1);
+    if (kind) {
+      if (kind === 'FIRE') fires++;
+      const title = { TABLE: 'A última mesa redonda', FIRE: `O Fogo da Verdade · rodada ${fires}`, REVEAL: 'A revelação' }[kind];
+      stages.push({ kind, title, events: [...loose, e] });
+      loose = [];
+    } else if (!current || (isTalk(e) && current.outId)) {
+      loose.push(e);
+    } else {
+      current.events.push(e);
+      if (e.text.includes('{user} foi banido(a)')) current.outId = e.playerIds[0];
+    }
+  }
+  return { stages, loose };
 }
 
 /**
- * Reta final em duas páginas: a última mesa redonda e o Fogo da Verdade (com as rodadas dele),
- * cada rodada com o próprio resultado e a própria narrativa. `focus` abre na etapa em andamento.
+ * A reta final na ordem em que aconteceu, de cima para baixo: a última mesa redonda, cada rodada do Fogo da Verdade e a
+ * revelação. Cada etapa conta a própria história até a saída. `foldPast`: as etapas anteriores ficam recolhidas, com
+ * quem saiu no título (no modo Jogador, só a de agora fica aberta).
  */
 export function EndgameFeed({
   events,
   rounds,
   playersById,
-  focus,
-}: Readonly<{ events: SimulationEventRecord[]; rounds: RoundTableRecord[]; playersById: Map<string, Player>; focus?: View }>) {
-  const [picked, setPicked] = useState<View | null>(null);
-  const lead: SimulationEventRecord[] = [];
-  const stages: Stage[] = [];
-  for (const e of events) {
-    if (e.kind === 'NARRATION' && STAGE_START.test(e.text)) stages.push({ fire: e.text.startsWith('O Fogo'), events: [e], index: stages.length });
-    else if (stages.length) stages.at(-1)!.events.push(e);
-    else lead.push(e);
-  }
-  // Temporadas antigas (sem as etapas marcadas): tudo numa narrativa só.
-  if (!stages.length) return <EventFeed events={events} playersById={playersById} />;
-
-  const hasTable = stages.some((s) => !s.fire);
-  const hasFire = stages.some((s) => s.fire);
-  const view: View = picked ?? focus ?? (hasFire ? 'FIRE' : 'TABLE');
-  const shown = stages.filter((s) => s.fire === (view === 'FIRE'));
-  const tabs = hasTable && (hasFire || view === 'FIRE');
-  const fireNumber = (stage: Stage) => stages.filter((s) => s.fire && s.index <= stage.index).length;
-
+  foldPast = false,
+}: Readonly<{ events: SimulationEventRecord[]; rounds: RoundTableRecord[]; playersById: Map<string, Player>; foldPast?: boolean }>) {
+  const { stages, loose } = stagesOf(events);
+  // A revelação vem junto da rodada que encerrou o jogo.
+  const current = stages.length - (stages.at(-1)?.kind === 'REVEAL' ? 2 : 1);
   return (
     <>
-      {tabs && (
-        <div className={styles.stageTabs} role="tablist" aria-label="Etapas da reta final">
-          <button type="button" role="tab" aria-selected={view === 'TABLE'} className={cx(styles.stageTab, view === 'TABLE' && styles.stageTabOn)} onClick={() => setPicked('TABLE')}>
-            A última mesa redonda
-          </button>
-          <button type="button" role="tab" aria-selected={view === 'FIRE'} className={cx(styles.stageTab, view === 'FIRE' && styles.stageTabOn)} onClick={() => setPicked('FIRE')}>
-            O Fogo da Verdade
-          </button>
-        </div>
-      )}
-      {view === 'TABLE' && lead.length > 0 && <EventFeed events={lead} playersById={playersById} />}
-      {shown.map((stage) => {
-        const title = stage.fire ? `O Fogo da Verdade · rodada ${fireNumber(stage)}` : 'A última mesa redonda';
-        const round = rounds[stage.index];
+      {stages.map((stage, index) => {
+        const chests = stage.kind === 'REVEAL' ? [] : (rounds[index]?.chests ?? []);
+        const out = stage.outId ? playersById.get(stage.outId)?.name : undefined;
         return (
-          <section key={stage.events[0].id} className={cx(styles.stage, stage.fire && styles.stageFire)}>
-            <h3 className={styles.stageTitle}>{title}</h3>
-            {round && <EndgameRoundSummary record={round} index={stage.index + 1} inStage />}
+          <details key={stage.title} open={!foldPast || index >= current} className={cx(styles.stage, stage.kind === 'FIRE' && styles.stageFire)}>
+            <summary className={styles.stageTitle}>
+              <span>
+                {index + 1}. {stage.title}
+              </span>
+              {out && <span className={styles.stageOut}>Saiu: {out}</span>}
+            </summary>
             <EventFeed events={stage.events} playersById={playersById} />
-          </section>
+            {chests.length > 0 && <OpenedChests chests={chests} />}
+          </details>
         );
       })}
+      {loose.length > 0 && <EventFeed events={loose} playersById={playersById} />}
     </>
   );
 }

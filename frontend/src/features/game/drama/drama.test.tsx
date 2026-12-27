@@ -1,10 +1,10 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DayHistory, GameState, SimulationEventRecord } from '../../../domain/models';
+import type { DayHistory, GameState, Player, SimulationEventRecord } from '../../../domain/models';
 import { FakeApi, findSnapshot, fixtures, type Snapshot } from '../../../test/fakeApi';
 import { renderApp, settled } from '../../../test/render';
 
-type Moment = Snapshot & { state: GameState; history: { days: DayHistory[]; players: { id: string; name: string }[] } };
+type Moment = Snapshot & { state: GameState; history: { days: DayHistory[]; players: Player[] } };
 
 const TALK = ['PLAYER', 'REACTION'];
 
@@ -12,6 +12,12 @@ const TALK = ['PLAYER', 'REACTION'];
 function storyOf(s: Moment): SimulationEventRecord[] {
   const today = s.history.days.find((d) => d.day.number === s.state.day);
   return (today?.events ?? []).filter((e) => e.phase === s.state.phase && !TALK.includes(e.kind));
+}
+
+/** Quem a mesa redonda de hoje baniu. */
+function banishedOf(s: Moment): Player | undefined {
+  const table = s.history.days.find((d) => d.day.number === s.state.day)?.roundTables[0];
+  return s.history.players.find((p) => p.id === table?.banishedPlayerId);
 }
 
 /** Um momento gravado do modo Jogador, com o drama ligado (ou não). */
@@ -103,6 +109,83 @@ describe('modo drama (temporada jogável)', () => {
     await user.click(step('Mostrar tudo'));
     expect(votes()).toBe(story.filter((e) => e.kind === 'VOTE').length);
     expect(screen.getByText(`${banished} foi banido(a)`)).toBeInTheDocument();
+  });
+
+  it('na mesa, ninguém aparece com X antes da revelação, e o seu cartão não entrega quem saiu', async () => {
+    const snapshot = moment((s) => s.state.phase === 'ROUND_TABLE' && s.state.phaseSimulated && s.state.player?.spectator === false && !s.state.player.need && !!banishedOf(s));
+    const story = storyOf(snapshot);
+    const reveal = story.findIndex((e) => e.text.includes('{user} foi banido(a)'));
+    const banished = banishedOf(snapshot)!;
+    const me = snapshot.state.player!;
+    // Quem vai sair é citado no debate, conversou com você antes do voto e era da sua aliança.
+    story[0].text = '{user} cochichou com {user1}.';
+    story[0].playerIds = [banished.id, me.playerId];
+    const today = snapshot.history.days.find((d) => d.day.number === snapshot.state.day)!;
+    today.events.unshift({ ...story[0], id: 'conversa', sequence: 1, kind: 'PLAYER', text: '{user} disse a {user1}: "Confio em você."', playerIds: [me.playerId, banished.id] });
+    const before = { role: me.role, alliances: [{ id: 'a1', memberIds: [banished.id] }], record: { hits: 0, misses: 0 } };
+    sessionStorage.setItem(`drama-card:${snapshot.details.id}`, JSON.stringify(before));
+    Object.assign(me, { alliances: [], record: { hits: 1, misses: 0 } });
+
+    const { user } = await open(snapshot);
+    for (let i = 1; i <= reveal; i++) {
+      expect(screen.queryByTitle(`${banished.name} · Banido(a)`)).not.toBeInTheDocument();
+      expect(screen.getByText('Sua aliança:')).toBeInTheDocument();
+      expect(screen.queryByText(/Acusações certeiras/)).not.toBeInTheDocument();
+      await user.click(step('Próximo'));
+    }
+    expect(screen.getAllByTitle(`${banished.name} · Banido(a)`).length).toBeGreaterThan(0);
+    // O que veio antes continua como era: no debate e na sua conversa, ainda sem X.
+    for (const line of [/cochichou com/, /"Confio em você\."/]) {
+      const said = screen.getByText(line, { selector: 'p' }).closest('article, div')!;
+      expect(within(said as HTMLElement).queryByTitle(`${banished.name} · Banido(a)`)).not.toBeInTheDocument();
+      expect(within(said as HTMLElement).getByTitle(banished.name)).toBeInTheDocument();
+    }
+
+    if (bar()) await user.click(step('Mostrar tudo'));
+    expect(screen.queryByText('Sua aliança:')).not.toBeInTheDocument();
+    expect(screen.getByText(/Acusações certeiras/)).toBeInTheDocument();
+  });
+
+  it('sem drama, as falas de antes da revelação também ficam sem X', async () => {
+    const snapshot = moment((s) => s.state.phase === 'ROUND_TABLE' && s.state.phaseSimulated && s.state.player?.spectator === false && !s.state.player.need && !!banishedOf(s), false);
+    const story = storyOf(snapshot);
+    const banished = banishedOf(snapshot)!;
+    story[0].text = '{user} pediu a palavra.';
+    story[0].playerIds = [banished.id];
+    await open(snapshot);
+    const said = screen.getByText(/pediu a palavra/, { selector: 'p' }).closest('article, div') as HTMLElement;
+    expect(within(said).getByTitle(banished.name)).toBeInTheDocument();
+    expect(screen.getAllByTitle(`${banished.name} · Banido(a)`).length).toBeGreaterThan(0);
+  });
+
+  it('quando é você quem sai, o aviso espera a história contar', async () => {
+    for (const phase of ['ROUND_TABLE', 'TRAITORS_MEETING']) {
+      const snapshot = moment((s) => {
+        const me = s.history.players.find((p) => p.id === s.state.player?.playerId);
+        return s.state.phase === phase && s.state.phaseSimulated && !!s.state.player?.spectator && me?.eliminatedDayId === s.history.days.find((d) => d.day.number === s.state.day)?.day.id;
+      });
+      const { user, unmount } = await open(snapshot);
+      const warning = () => screen.queryByText(/Agora assiste ao resto da temporada/);
+      expect(bar()).toBeInTheDocument();
+      expect(warning()).not.toBeInTheDocument();
+      await user.click(step('Mostrar tudo'));
+      expect(warning()).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('antes de descer para o café, o elenco não entrega a vítima da noite (o traidor sabe quem matou)', async () => {
+    for (const role of ['FAITHFUL', 'TRAITOR'] as const) {
+      const snapshot = moment((s) => s.state.phase === 'BREAKFAST' && !s.state.phaseSimulated);
+      snapshot.state.player!.role = role;
+      const yesterday = snapshot.history.days.find((d) => d.day.number === snapshot.state.day! - 1)!.day.id;
+      const victim = snapshot.history.players.find((p) => p.status === 'MURDERED' && p.eliminatedDayId === yesterday)!;
+      const { user, unmount } = await open(snapshot);
+      await user.click(screen.getByRole('button', { name: 'Exibir informações' }));
+      expect(screen.queryAllByTitle(`${victim.name} · Assassinado(a)`)).toHaveLength(role === 'TRAITOR' ? 1 : 0);
+      expect(screen.queryAllByTitle(victim.name)).toHaveLength(role === 'TRAITOR' ? 0 : 1);
+      unmount();
+    }
   });
 
   it('a sua escolha (o desempate) só aparece depois de ver todos os votos', async () => {

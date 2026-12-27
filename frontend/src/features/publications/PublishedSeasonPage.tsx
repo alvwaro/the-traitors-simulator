@@ -1,3 +1,4 @@
+import { planFrom, samePlan } from '@traitors/shared';
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useServices } from '../../app/services';
@@ -12,6 +13,7 @@ import { formatDate, initials } from '../../lib/format';
 import { CopyModal } from './CopyModal';
 import { CopySeasonModal } from './CopySeasonModal';
 import { areaLabel, playersText } from './labels';
+import { PublishedPlan } from './PublishedPlan';
 import styles from './PublishedSeason.module.css';
 
 /** Capa da temporada (a do cast de onde ela saiu) ou o brasão com as iniciais, se não houver (ou quebrar). */
@@ -30,8 +32,8 @@ function Cover({ name, imageUrl }: Readonly<{ name: string; imageUrl: string | n
   );
 }
 
-/** Os números da temporada: o elenco e a temporada do programa. */
-function Facts({ players, edition }: Readonly<{ players: number; edition: Edition | undefined }>) {
+/** Os números da temporada: o elenco e a temporada do programa (com ou sem mudanças de quem criou). */
+function Facts({ players, edition, changed }: Readonly<{ players: number; edition: Edition | undefined; changed: boolean }>) {
   return (
     <dl className={styles.facts}>
       <div>
@@ -41,7 +43,10 @@ function Facts({ players, edition }: Readonly<{ players: number; edition: Editio
       {edition && (
         <div>
           <dt>Missões e reviravoltas</dt>
-          <dd>{edition.label}</dd>
+          <dd>
+            {edition.label}
+            {changed && ', com mudanças'}
+          </dd>
         </div>
       )}
     </dl>
@@ -120,8 +125,10 @@ export function PublishedSeasonPage() {
   const home = official ? '/' : '/fas';
   if (p.kind !== 'SEASON' || !p.season) return <Navigate to={home} replace />;
 
-  const pool = p.season.missionPool;
+  const { missionPool: pool, plan, mode } = p.season;
   const edition = guide.data?.editions.find((e) => e.pool === pool);
+  // Na temporada manual, quem criou registra tudo: não há roteiro para mudar.
+  const changed = mode !== 'MANUAL' && !samePlan(plan, planFrom(pool));
   const byline = official ? null : [p.publisherName && `por ${p.publisherName}`, `publicada em ${formatDate(p.publishedAt)}`].filter(Boolean).join(' · ');
 
   return (
@@ -143,9 +150,10 @@ export function PublishedSeasonPage() {
         </div>
       </header>
 
-      <Facts players={p.snapshot.characters.length} edition={edition} />
+      <Facts players={p.snapshot.characters.length} edition={edition} changed={changed} />
       <CastPanel publication={p} onCopy={() => setCopying('cast')} />
-      {edition && <EditionPanel edition={edition} />}
+      {edition && !changed && <EditionPanel edition={edition} />}
+      {edition && changed && guide.data && <PublishedPlan season={p.season} edition={edition} guide={guide.data} />}
 
       <CopySeasonModal publication={copying === 'season' ? p : null} onClose={() => setCopying(null)} />
       <CopyModal publication={copying === 'cast' ? p : null} onClose={() => setCopying(null)} />

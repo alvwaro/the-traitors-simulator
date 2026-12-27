@@ -2,22 +2,27 @@ import { phaseShortLabel } from '../../../domain/labels';
 import { trackFor } from '../../../domain/phaseTrack';
 import { cx } from '../../../lib/cx';
 import { useGame } from '../context/GameContext';
+import { useMoment } from '../context/MomentContext';
 import styles from './PhaseTrack.module.css';
 
-/** Trilha das fases do dia, com a atual em destaque. */
+/** Trilha dos momentos do dia, com o atual em destaque (na revelação final, a das fases). */
 export function PhaseTrack() {
   const { state } = useGame();
+  const { moment } = useMoment();
   if (!state.day || !state.phase) return null;
-
+  if (moment?.steps?.length) return <Track steps={moment.steps} current={moment.key} />;
   const phases = trackFor(state.day, state.phase, state.season.status === 'ENDGAME' || state.season.status === 'FINISHED');
-  const current = phases.indexOf(state.phase);
+  return <Track steps={phases.map((phase) => ({ key: phase, label: phaseShortLabel[phase] }))} current={state.phase} />;
+}
 
+function Track({ steps, current }: Readonly<{ steps: { key: string; label: string }[]; current: string }>) {
+  const at = steps.findIndex((s) => s.key === current);
   return (
-    <ol className={styles.track}>
-      {phases.map((phase, index) => (
-        <li key={phase} className={cx(styles.step, index < current && styles.done, index === current && styles.current)}>
+    <ol className={cx(styles.track, steps.length > 4 && styles.moments)}>
+      {steps.map((step, index) => (
+        <li key={step.key} className={cx(styles.step, index < at && styles.done, index === at && styles.current)} aria-current={index === at ? 'step' : undefined}>
           <span className={styles.index}>{index + 1}</span>
-          <span className={styles.label}>{phaseShortLabel[phase]}</span>
+          <span className={styles.label}>{step.label}</span>
         </li>
       ))}
     </ol>

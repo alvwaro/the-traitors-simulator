@@ -179,6 +179,27 @@
   background: var(--danger-deep);
 }
 
+/* opções largas: o desempate (escolher o banido ou os Baús do Acaso) e revelar ou não o papel de quem sai */
+.wideToggle {
+  max-width: 26rem;
+}
+
+.wideToggle button {
+  padding: 0.55rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.wideToggle button[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--gold);
+}
+
+/* explicação curta embaixo de uma opção */
+.hint {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .winners {
   display: flex;
   justify-content: center;

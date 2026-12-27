@@ -392,6 +392,12 @@
   box-shadow: inset 4px 0 0 var(--gold);
 }
 
+.missionFaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
 .missionPrompt {
   line-height: 1.55;
   color: var(--text);
@@ -399,4 +405,177 @@
 
 .missionPrompt strong {
   color: var(--gold);
+}
+
+/* ---------- Baús do Acaso: a vez do jogador ---------- */
+.chests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chest {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.8rem 0.6rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.chest:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.chest:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.chestChosen {
+  border-color: var(--gold);
+  background: var(--surface-accent);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.chestName {
+  font-weight: 700;
+  text-align: center;
+}
+
+.chestOwner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Poder do Perdão ---------- */
+.pardonTarget {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+/* ---------- cômodos do castelo ---------- */
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.85rem 0.95rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+
+.room:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.room:disabled {
+  cursor: default;
+}
+
+.room[aria-current] {
+  border-color: var(--gold);
+  background: var(--surface-accent);
+}
+
+.roomHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.roomName {
+  font-weight: 700;
+}
+
+.roomTag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.roomText {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.roomHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.roomHere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ---------- aliança: para qual chamar ---------- */
+.allianceChoice {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.allianceOption {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem 0.9rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+
+.allianceOption:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.allianceOption:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.allianceFaces {
+  display: flex;
+  gap: 0.3rem;
 }

@@ -5,6 +5,7 @@ import { renderEvent, type RenderedEvent } from "../../../domain/events";
 import type { Player, SimulationEventRecord } from "../../../domain/models";
 import type { ConversationPart } from "../../../domain/phrases";
 import { cx } from "../../../lib/cx";
+import { useCastAsOf } from "./CastAsOf";
 import styles from "./Auto.module.css";
 
 type Block =
@@ -22,8 +23,11 @@ const SECTION_LABEL: Record<Section, string> = {
   approach: "Vieram falar com você",
 };
 
-/** Narrações logo depois da votação ou de uma revelação continuam na mesma parte. */
-const STICKY = new Set(["NARRATION", "BETRAYAL", "SECRET"]);
+/**
+ * Narrações logo depois da votação ou de uma revelação continuam na mesma parte
+ * (como os escudos dos Baús do Acaso, abertos logo depois da revotação).
+ */
+const STICKY = new Set(["NARRATION", "BETRAYAL", "SECRET", "SHIELD"]);
 
 function sectionOf(block: Block, previous: Section | undefined): Section {
   if (block.kind === "votes") return "votes";
@@ -311,7 +315,7 @@ function choiceOf(parts: ConversationPart[]): string {
   return (after || text).replace(/.$/, "");
 }
 
-/** A narrativa de uma fase simulada, na ordem em que aconteceu. */
+/** A narrativa de uma fase simulada, na ordem em que aconteceu (o X de quem saiu só aparece quando a saída é contada). */
 export function EventFeed({
   events,
   playersById,
@@ -319,7 +323,8 @@ export function EventFeed({
   events: SimulationEventRecord[];
   playersById: Map<string, Player>;
 }>) {
-  const blocks = toBlocks(events.map((e) => renderEvent(e, playersById)));
+  const asOf = useCastAsOf();
+  const blocks = toBlocks(events.map((e) => renderEvent(e, playersById, asOf)));
   let previous: Section | undefined;
   return (
     <section className={styles.feed}>

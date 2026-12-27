@@ -124,6 +124,40 @@ describe('página da temporada publicada', () => {
     expect(within(cast).queryAllByTitle(/Banido|Assassinado|Deixou o jogo/)).toHaveLength(0);
   });
 
+  it('com missões ou dinâmicas mudadas por quem criou, mostra o roteiro que vai na cópia', async () => {
+    const season = fanPublication.season!;
+    const plan = {
+      ...season.plan,
+      missions: [
+        { missionId: 'US_S3/cages', shields: 'SECRET' },
+        { missionId: 'UK_S1/sheep', shields: 'SEASON' },
+        { missionId: 'US_S3/statues', shields: 'EXPOSED' },
+        { missionId: 'US_S4/fountain', shields: 'EXPOSED' },
+      ],
+      finaleId: 'US_S1/loch-glass',
+      dynamics: { PARDON: {}, HIDDEN_SHIELDS: { chance: 50 }, ROOMS: { moves: 1, hints: true } },
+    };
+    const path = `/publications/${fanPublication.id}`;
+    const view = renderApp(`/publicacoes/${fanPublication.id}`, new PatchedApi({ [path]: { ...fanPublication, season: { ...season, plan } } }));
+    const panel = await screen.findByRole('region', { name: 'Missões e dinâmicas' });
+    const facts = within(panel).getAllByRole('term').map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+    expect(facts).toEqual([
+      ['Missões, na ordem', 'As Gaiolas (escudos em segredo), As Ovelhas, As Estátuas (escudos sempre expostos), A Fonte das Estátuas (escudos que só o público vê)'],
+      ['Missão final', 'O Lago Glass'],
+      ['Poderes', 'O Poder do Perdão'],
+      // Os cômodos são do modo Jogador; esta é automática.
+      ['Reviravoltas', 'Escudo Misterioso'],
+    ]);
+    expect(screen.getByText('EUA · 3ª temporada (2025), com mudanças')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'A temporada do programa' })).not.toBeInTheDocument();
+    view.unmount();
+
+    // Só as dinâmicas mudaram: as missões são as do programa.
+    renderApp(`/publicacoes/${fanPublication.id}`, new PatchedApi({ [path]: { ...fanPublication, season: { ...season, plan: { ...season.plan, shuffled: true } } } }));
+    const again = await screen.findByRole('region', { name: 'Missões e dinâmicas' });
+    expect(within(again).getByText('Missões, em ordem sorteada').nextElementSibling).toHaveTextContent('As do programa');
+  });
+
   it('o link antigo de uma temporada publicada leva à publicação; o de uma não publicada mostra o erro', async () => {
     const seasonId = fanPublication.seasonId!;
     const view = renderApp(`/temporadas/${seasonId}`, someoneElses(seasonId));

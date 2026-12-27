@@ -1,4 +1,8 @@
+import { chestLabel } from '../../../domain/chests';
 import { phaseLabel, roleLabel } from '../../../domain/labels';
+import { splitByMoment } from '../../../domain/events';
+import { partsOf } from '../../../domain/moments';
+import { publicDeathIn, specialIn, specialLabel } from '../../../domain/special';
 import type { DayHistory, MissionRecord, Player, RoundTableRecord } from '../../../domain/models';
 import { cx } from '../../../lib/cx';
 import { formatMoney, toRoman } from '../../../lib/format';
@@ -15,6 +19,12 @@ interface DayChronicleProps {
 /** Um dia da temporada contado em ordem: fases, missões, mesas e a noite. */
 export function DayChronicle({ day, playersById, currency }: Readonly<DayChronicleProps>) {
   const name = (id: string) => playersById.get(id)?.name ?? 'alguém';
+  const buried = publicDeathIn(day);
+  const phaseName = (phase: GamePhase) => {
+    const special = specialIn(day.events, phase);
+    return special ? specialLabel[special] : phaseLabel[phase];
+  };
+  const dinner = specialIn(day.events, 'TRAITORS_MEETING') === 'DINNER';
   const notes = day.phases.filter((p) => p.notes);
 
   return (
@@ -42,23 +52,33 @@ export function DayChronicle({ day, playersById, currency }: Readonly<DayChronic
         </section>
       ))}
 
+      {buried && (
+        <section className={cx(styles.entry, styles.night)}>
+          <h3 className={styles.entryTitle}>O caixão se fechou</h3>
+          <p>O castelo errou o nome: {name(buried)} tinha bebido o veneno no jantar e morreu no funeral.</p>
+        </section>
+      )}
+
       {day.roundTables.map((rt) => (
         <RoundTableEntry key={rt.id} record={rt} name={name} playersById={playersById} />
       ))}
 
-      {phasesWithEvents(day).map((phase) => (
-        <details key={phase} className={styles.story}>
-          <summary className={styles.storySummary}>Narrativa · {phaseLabel[phase]}</summary>
-          <EventFeed events={day.events.filter((e) => e.phase === phase)} playersById={playersById} />
-        </details>
-      ))}
+      {phasesWithEvents(day).flatMap((phase) => {
+        const parts = splitByMoment(day, phase);
+        // Sem título, a fase inteira (temporadas antigas) ou o momento livre em que o jogador conversou.
+        const untitled = parts.length > 1 ? partsOf(phase, day.day.number)[0].label : phaseName(phase);
+        return parts.map(({ title, events }) => (
+          <details key={events[0].id} className={styles.story}>
+            <summary className={styles.storySummary}>Narrativa · {title ?? untitled}</summary>
+            <EventFeed events={events} playersById={playersById} />
+          </details>
+        ));
+      })}
 
       {day.traitorsMeeting && (
         <section className={cx(styles.entry, styles.night)}>
-          <h3 className={styles.entryTitle}>Conclave dos Traidores</h3>
-          <p>
-            {murderText(day.traitorsMeeting.murder, name)}
-          </p>
+          <h3 className={styles.entryTitle}>{dinner ? specialLabel.DINNER : 'Conclave dos Traidores'}</h3>
+          <p>{dinner ? 'Sem torre esta noite: no jantar, alguém aceitou o veneno.' : murderText(day.traitorsMeeting.murder, name)}</p>
           {day.traitorsMeeting.recruitments.map((r) => (
             <p key={r.id}>
               {name(r.targetId)} {r.outcome === 'ACCEPTED' ? 'aceitou' : 'recusou'} {r.isUltimatum ? 'o ultimato' : 'o convite para trair'}.
@@ -79,6 +99,7 @@ function phasesWithEvents(day: DayHistory): GamePhase[] {
 function RoundTableEntry({ record, name, playersById }: Readonly<{ record: RoundTableRecord; name: (id: string) => string; playersById: Map<string, Player> }>) {
   const rounds = [...new Set(record.votes.map((v) => v.round))].sort((a, b) => a - b);
   const banished = record.banishedPlayerId ? playersById.get(record.banishedPlayerId) : undefined;
+  const pardoned = record.pardonedPlayerId ? playersById.get(record.pardonedPlayerId) : undefined;
   const title = record.kind === 'ENDGAME' ? `Mesa Final · rodada ${record.sequence}` : 'Mesa Redonda';
 
   return (
@@ -106,6 +127,7 @@ function RoundTableEntry({ record, name, playersById }: Readonly<{ record: Round
           </tbody>
         </table>
       ))}
+      {(record.chests?.length ?? 0) > 0 && <p>{chestsLine(record, name)}</p>}
       {banished ? (
         <p className={styles.verdict}>
           {banished.roleHidden ? (
@@ -126,11 +148,22 @@ function RoundTableEntry({ record, name, playersById }: Readonly<{ record: Round
           )}
         </p>
       ) : (
-        record.kind === 'ENDGAME' && <p className={styles.verdict}>Unanimidade: o jogo foi encerrado.</p>
+        <>
+          {pardoned && <p className={styles.verdict}>{pardoned.name} foi o(a) mais votado(a), mas o Poder do Perdão cancelou o banimento: ninguém saiu.</p>}
+          {record.kind === 'ENDGAME' && <p className={styles.verdict}>Unanimidade: o jogo foi encerrado.</p>}
+        </>
       )}
       {record.notes && <p className={styles.prose}>{record.notes}</p>}
     </section>
   );
+}
+
+/** "Baús do Acaso: Ana, baú azul (escudo) · Bia, baú dourado (vazio)." */
+function chestsLine(record: RoundTableRecord, name: (id: string) => string): string {
+  const chests = [...(record.chests ?? [])].sort((a, b) => a.chest - b.chest);
+  return `O empate persistiu e os Baús do Acaso decidiram: ${chests
+    .map((c) => `${name(c.playerId)}, ${chestLabel(c.chest).toLowerCase()} (${c.empty ? 'vazio' : 'escudo'})`)
+    .join(' · ')}.`;
 }
 
 /** O que a noite fez: ninguém morreu, alguém morreu ou o escudo salvou o alvo. */
@@ -142,7 +175,7 @@ function murderText(murder: { targetId: string; outcome: string } | null, name: 
 
 /** Quem ganhou escudo na missão; escudo escondido aparece como "?". */
 function shieldsLine(mission: MissionRecord, name: (id: string) => string): string {
-  if (mission.rewards.length === 0) return 'Ninguém ganhou escudo.';
   if (mission.shieldsHidden) return 'Escudo misterioso.';
+  if (mission.rewards.length === 0) return 'Ninguém ganhou escudo.';
   return `Escudos: ${mission.rewards.map((r) => (r.hidden ? '?' : name(r.playerId))).join(', ')}.`;
 }
