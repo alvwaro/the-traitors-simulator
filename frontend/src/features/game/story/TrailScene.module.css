@@ -1,0 +1,234 @@
+/*
+ * Ordem cronológica: o fundo é o das outras artes (versão simples), com a paleta da final (.theme-crown).
+ * Medidas em px porque a arte tem tamanho fixo (540×960, exportada em 2×).
+ */
+
+/* ocupa a altura do palco: o título no alto e a trilha no meio do espaço que sobra */
+.scene {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  width: 100%;
+}
+
+.heading {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.title {
+  font-family: 'Cinzel', serif;
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: var(--gold-light);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.7);
+  /* folga para a sombra não ser cortada pela linha (que esconde o que passa da caixa) */
+  padding-block: 8px;
+  margin-block: -8px;
+}
+
+.season {
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+/* filete com um losango no meio, como os cantos das outras artes */
+.divider {
+  position: relative;
+  width: 200px;
+  height: 1px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, transparent, var(--gold) 20%, var(--gold) 80%, transparent);
+}
+
+.divider::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4.5px);
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  transform: rotate(45deg);
+}
+
+.empty {
+  align-self: center;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 22px;
+  font-style: italic;
+  color: rgb(244 234 211 / 0.8);
+}
+
+/* as colunas lado a lado, no meio do espaço abaixo do título */
+.body {
+  display: flex;
+  align-items: flex-start;
+  align-self: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.column {
+  flex: none;
+}
+
+.steps {
+  display: grid;
+}
+
+/* ---------- um ponto da trilha: o losango na linha, o nome dele e os acontecimentos ---------- */
+.step {
+  position: relative;
+}
+
+/* a linha da trilha: do losango deste ponto até o do próximo (o meio do título dele, 8px abaixo do topo) */
+.step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 4px;
+  width: 1px;
+  height: calc(100% + 14px);
+  background: color-mix(in srgb, var(--gold) 55%, transparent);
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.node {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--bg-deep);
+  transform: rotate(45deg);
+}
+
+/* o início é dos Traidores; o final, de quem venceu */
+.start .node {
+  background: #e0574d;
+}
+
+.end .node {
+  background: var(--gold-light);
+  box-shadow:
+    0 0 0 2px var(--bg-deep),
+    0 0 10px color-mix(in srgb, var(--gold) 80%, transparent);
+}
+
+.stepHead .stepLabel {
+  padding: 0 4px 0 0;
+  text-align: left;
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.events {
+  display: grid;
+}
+
+/* ---------- um acontecimento: o retrato ao lado do nome, do que aconteceu e do detalhe ---------- */
+.entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.photo {
+  display: grid;
+  place-items: center;
+}
+
+.text {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* o texto alinhado à esquerda, encostado no retrato */
+.text .name,
+.text .action,
+.text .detail {
+  padding: 0 4px 0 0;
+  text-align: left;
+}
+
+.text .name {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--ivory);
+}
+
+.text .action {
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.text .detail {
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 13px;
+  color: rgb(244 234 211 / 0.65);
+}
+
+/* ---------- cores do que aconteceu ---------- */
+.text .traitor {
+  color: #f0766b;
+}
+
+.text .murder {
+  color: #e9a08f;
+}
+
+.text .banish {
+  color: #cfc6e8;
+}
+
+.text .shield {
+  color: #a9cde4;
+}
+
+.text .crown {
+  color: var(--gold-light);
+}
+
+.text .faithful {
+  color: #b9d9a6;
+}
+
+.text .muted {
+  color: rgb(244 234 211 / 0.6);
+}

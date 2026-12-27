@@ -1,0 +1,209 @@
+/*
+ * Baús do Acaso: o fundo é o das outras artes (versão simples), com a paleta da torre (.theme-tower).
+ * Medidas em px porque a arte tem tamanho fixo (540×960, exportada em 2×).
+ */
+
+/* ocupa a altura do palco: o título fica no alto e o resto, num bloco só, no meio do espaço que sobra */
+.scene {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  gap: 22px;
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  width: 100%;
+}
+
+.heading {
+  display: grid;
+  justify-items: center;
+  align-self: start;
+  gap: 10px;
+  width: 100%;
+}
+
+.title {
+  font-family: 'Cinzel', serif;
+  font-size: 37px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: var(--gold-light);
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.7);
+  /* folga para a sombra não ser cortada pela linha (que esconde o que passa da caixa) */
+  padding-block: 8px;
+  margin-block: -8px;
+}
+
+/* filete com um losango no meio, como os cantos das outras artes */
+.divider {
+  position: relative;
+  width: 200px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold) 20%, var(--gold) 80%, transparent);
+}
+
+.divider::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4.5px);
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  transform: rotate(45deg);
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* os baús (ou os pares) e, embaixo deles, quem espera ou o anúncio do banido */
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  width: 100%;
+  min-height: 0;
+}
+
+/* quadro como o das outras artes: fundo escuro translúcido e filete na cor do tema */
+.box {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding: 20px 18px;
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.cell {
+  flex: none;
+}
+
+/* ---------- baús sozinhos: ninguém escolheu ainda ---------- */
+.lone {
+  display: grid;
+  place-items: center;
+}
+
+/* ---------- pares: a foto ao lado do baú, o nome embaixo (a mesma caixa das outras artes) ---------- */
+.cellInner {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+/* o baú fica no meio da altura da foto, com folga entre os dois */
+.pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.name {
+  display: grid;
+  align-content: center;
+  width: 100%;
+}
+
+.nameLine {
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gold-light);
+  padding-block: 3px;
+  margin-block: -3px;
+}
+
+/* baú ainda sem dono: a cor no lugar do nome, mais apagada */
+.free {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--ivory) 60%, transparent);
+}
+
+.outcome {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.good {
+  color: var(--gold-light);
+}
+
+.bad {
+  color: #e39a8e;
+}
+
+/* quem abriu o baú vazio: borda vermelha mais grossa e o fundo tingido (sem brilho, como os baús) */
+.doomed .cellInner {
+  background: rgb(120 16 24 / 0.5);
+  border: 2px solid #e36a5c;
+}
+
+/* ---------- quem ainda vai escolher: um quadro embaixo ---------- */
+.waiting {
+  gap: 12px;
+}
+
+.waitingLabel {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.face {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+}
+
+.faceName {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ivory);
+}
+
+/* ---------- abertos: o anúncio embaixo, como na arte do banimento ---------- */
+.verdict {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.verdictName {
+  font-family: var(--font);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gold-light);
+}
+
+.verdictText {
+  font-family: var(--font);
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--ivory);
+}

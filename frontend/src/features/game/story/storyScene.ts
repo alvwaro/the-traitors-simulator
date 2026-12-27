@@ -1,17 +1,28 @@
-import type { PlayerRole } from '../../../domain/enums';
-import type { MissionRecord, Player } from '../../../domain/models';
+import type { EndgameChoice, PlayerRole } from '../../../domain/enums';
+import type { MissionRecord, Player, RoundTableRecord } from '../../../domain/models';
 import type { Conversation } from '../../../domain/phrases';
-import { lastRound } from '../../../domain/votes';
+import { lastRound, type VoteLike } from '../../../domain/votes';
 import type { VoteDraft } from '../../../services/api/PhaseService';
 import type { GameContextValue } from '../context/GameContext';
+import { specialLabel } from '../../../domain/special';
+import { seasonTrail, type TrailStep } from './trail';
+
+/**
+ * Mesa Final: o que cada um escolheu na rodada (id → encerrar ou banir de novo). A arte não mostra as escolhas;
+ * elas só dizem que uma rodada nova começou (e a arte deixa de mostrar a rodada passada).
+ */
+export type EndgameChoices = Readonly<Record<string, EndgameChoice>>;
 
 /** O que a arte do Instagram mostra em cada momento do jogo. */
 export type StoryScene =
   | { kind: 'wall'; players: Player[]; headline?: string; tone?: 'bad' | 'good' }
   | { kind: 'conversations'; conversations: Conversation[] }
   | { kind: 'elimination'; player: Player; status: 'BANISHED' | 'MURDERED'; headline: string; role?: PlayerRole; detail?: string }
-  /** Banido na mesa redonda: foto, o anúncio num cartão e os votos recebidos numa caixa. */
-  | { kind: 'banishment'; player: Player; role?: PlayerRole; votes: number }
+  /**
+   * Banido na mesa: foto, o anúncio num cartão e os votos recebidos (na última rodada) numa caixa.
+   * Sem `role`, saiu sem revelar o papel. `final`: na Mesa Final.
+   */
+  | { kind: 'banishment'; player: Player; role?: PlayerRole; votes: number; final?: boolean }
   /** `hidden`: quantos escudos escondidos entram como "?" (sem foto e sem nome). */
   | { kind: 'mission'; name: string; prize: number; shielded: Player[]; hidden?: number }
   | { kind: 'winners'; players: Player[]; headline: string }
@@ -24,7 +35,79 @@ export type StoryScene =
    * Jogadores em volta da mesa; `votes` = votos recebidos por id e `ballots` = quem votou em quem
    * (vira uma seta na arte), sempre da rodada mais recente.
    */
-  | { kind: 'roundTable'; players: Player[]; votes: Record<string, number>; ballots: { voterId: string; targetId: string }[] };
+  | { kind: 'roundTable'; players: Player[]; votes: Record<string, number>; ballots: { voterId: string; targetId: string }[] }
+  /**
+   * Baús do Acaso, na ordem das cores. Fechados (sem nenhuma pista do conteúdo): cada baú com a foto de quem
+   * ficou com ele e, embaixo, os empatados que ainda vão escolher (`waiting`). Abertos: os escudos,
+   * o baú vazio e o banido em destaque.
+   */
+  | { kind: 'chests'; chests: StoryChest[]; opened: boolean; waiting: Player[] }
+  /** Ordem cronológica da temporada: quem começou como Traidor(a), cada dia (quem saiu e como) e o final. */
+  | { kind: 'trail'; steps: TrailStep[] };
+
+/** Um baú e quem ficou com ele (`empty` só existe depois da abertura). */
+export interface StoryChest {
+  /** Null = ninguém escolheu este baú ainda. */
+  player: Player | null;
+  /** Número do baú: a cor, na ordem cinza-azulado, vinho, dourado... */
+  chest: number;
+  empty?: boolean;
+}
+
+/** Os Baús do Acaso no painel do desempate, antes de abrir. */
+export interface ChestsDraft {
+  /** Os empatados, na ordem da mesa. */
+  tiedIds: readonly string[];
+  /** owners[i] = quem ficou com o baú i ('' = ninguém ainda). */
+  owners: readonly string[];
+}
+
+/** Antes da abertura ninguém aparece eliminado (nem com o X de outro dia). */
+const seated = (p: Player): Player => ({ ...p, status: 'ACTIVE', eliminatedDayId: null });
+
+/** Baús fechados: quem já ficou com cada baú e, embaixo, quem ainda vai escolher. */
+export function chestsDraftScene(tied: readonly Player[], owners: readonly string[]): StoryScene {
+  const byId = new Map(tied.map((p) => [p.id, p]));
+  return {
+    kind: 'chests',
+    opened: false,
+    chests: owners.map((id, chest) => {
+      const owner = byId.get(id);
+      return { chest, player: owner ? seated(owner) : null };
+    }),
+    waiting: tied.filter((p) => !owners.includes(p.id)).map(seated),
+  };
+}
+
+/** Baús abertos (a mesa já registrada): os escudos, o baú vazio e o banido, dono do vazio, com o X. */
+export function openedChestsScene(chests: readonly { chest: number; playerId: string; empty: boolean }[], playersById: ReadonlyMap<string, Player>): StoryScene {
+  return {
+    kind: 'chests',
+    opened: true,
+    waiting: [],
+    chests: [...chests]
+      .sort((a, b) => a.chest - b.chest)
+      .flatMap((c): StoryChest[] => {
+        const player = playersById.get(c.playerId);
+        return player ? [{ chest: c.chest, empty: c.empty, player: { ...player, status: c.empty ? 'BANISHED' : 'ACTIVE' } }] : [];
+      }),
+  };
+}
+
+/**
+ * A arte dos baús da rodada atual da mesa: os do painel do desempate (fechados) ou, sem nada marcado,
+ * os da última mesa registrada, se foi decidida por eles (abertos). Null quando não há baús nesta rodada
+ * (os de uma rodada anterior da Mesa Final não contam mais).
+ */
+export function chestsStoryScene(game: GameContextValue, draft: StoryDraft): StoryScene | null {
+  if (draft.chests) {
+    const tied = draft.chests.tiedIds.flatMap((id) => game.playersById.get(id) ?? []);
+    return chestsDraftScene(tied, draft.chests.owners);
+  }
+  if (drafting(draft)) return null;
+  const chests = latestTable(game)?.chests;
+  return chests?.length ? openedChestsScene(chests, game.playersById) : null;
+}
 
 /** O que a tela mostra agora e ainda não foi registrado. */
 export interface StoryDraft {
@@ -32,6 +115,52 @@ export interface StoryDraft {
   shieldIds: string[];
   hiddenShieldIds: string[];
   votes: VoteDraft[];
+  /** Mesa Final: as escolhas da rodada que está sendo marcada (só para saber que a rodada nova começou). */
+  endgameChoices?: EndgameChoices;
+  /** Baús do Acaso no painel do desempate (antes de abrir). */
+  chests?: ChestsDraft | null;
+}
+
+/** Uma rodada sendo marcada no formulário da mesa: votos ou, na Mesa Final, as escolhas. */
+function drafting(draft: StoryDraft): boolean {
+  return draft.votes.length > 0 || Object.keys(draft.endgameChoices ?? {}).length > 0;
+}
+
+/** A mesa registrada mais recente da fase: a mesa redonda de hoje ou, na Mesa Final, a última rodada. */
+function latestTable(game: GameContextValue): RoundTableRecord | undefined {
+  const kind = game.state.phase === 'ENDGAME_ROUND_TABLE' ? 'ENDGAME' : 'REGULAR';
+  return game.today?.roundTables.findLast((t) => t.kind === kind);
+}
+
+/**
+ * Quem estava sentado numa mesa registrada (na ordem do elenco): quem ainda está no jogo, quem escolheu,
+ * votou ou recebeu voto. Quem saiu banido(a) dela aparece ainda sentado(a), como no momento da votação.
+ */
+function seatedAt(game: GameContextValue, table: RoundTableRecord): Player[] {
+  const ids = new Set([
+    ...game.state.activePlayers.map((p) => p.id),
+    ...table.endgameVotes.map((v) => v.voterId),
+    ...table.votes.flatMap((v) => [v.voterId, v.targetId]),
+    ...(table.banishedPlayerId ? [table.banishedPlayerId] : []),
+  ]);
+  return game.history.players.filter((p) => ids.has(p.id)).map((p) => (p.id === table.banishedPlayerId ? seated(p) : p));
+}
+
+/** Uma rodada da mesa: quem estava sentado e os votos. */
+interface TableRound {
+  players: Player[];
+  votes: readonly VoteLike[];
+}
+
+/**
+ * A rodada da mesa que as artes mostram: a que está sendo marcada no formulário (na Mesa Final, desde
+ * as escolhas) ou, sem nada marcado, a última registrada (na Mesa Final, a última rodada: nunca uma
+ * anterior a ela). Null antes de qualquer rodada.
+ */
+function currentRound(game: GameContextValue, draft: StoryDraft): TableRound | null {
+  if (drafting(draft)) return { players: game.state.activePlayers, votes: draft.votes };
+  const table = latestTable(game);
+  return table ? { players: seatedAt(game, table), votes: table.votes } : null;
 }
 
 /** Escudos que a arte mostra: quem aparece com foto e quantos ficam como "?". */
@@ -50,11 +179,8 @@ function shieldFaces(game: GameContextValue, missions: readonly MissionRecord[],
   const hiddenIds = new Set<string>();
   let mysteryMissions = 0;
   for (const m of missions) {
-    if (m.shieldsHidden) {
-      if (m.rewards.length > 0) mysteryMissions++;
-      continue;
-    }
-    for (const r of m.rewards) (r.hidden ? hiddenIds : shown).add(r.playerId);
+    if (m.shieldsHidden) mysteryMissions++;
+    else for (const r of m.rewards) (r.hidden ? hiddenIds : shown).add(r.playerId);
   }
   const draftHiddenSet = new Set(draftHidden);
   for (const id of draftIds) (draftHiddenSet.has(id) ? hiddenIds : shown).add(id);
@@ -72,7 +198,7 @@ export function shieldScene(game: GameContextValue, draftIds: string[], draftHid
   return { kind: 'shields', ...shieldedToday(game, draftIds, draftHidden) };
 }
 
-function roundTableScene(players: Player[], votes: VoteDraft[]): StoryScene {
+function roundTableScene({ players, votes }: TableRound): StoryScene {
   // numa revotação, a arte mostra só a rodada atual
   const round = lastRound(votes);
   const ballots = votes.filter((v) => v.round === round).map(({ voterId, targetId }) => ({ voterId, targetId }));
@@ -82,22 +208,36 @@ function roundTableScene(players: Player[], votes: VoteDraft[]): StoryScene {
 }
 
 /**
- * A votação de hoje já registrada: todos que estavam à mesa, com os votos. Quem saiu banido(a)
- * aparece ainda sentado(a), como no momento da votação. Null se ainda não há votos registrados.
+ * "Estilizar votos": os votos da rodada atual da mesa, todos sentados em volta dela. Sem nada marcado,
+ * a última rodada registrada (quem saiu nela aparece ainda sentado). Null se a rodada atual ainda não tem
+ * votos (na Mesa Final, enquanto só as escolhas estão marcadas, ou numa rodada unânime).
  */
-export function recordedVotesScene(game: GameContextValue): StoryScene | null {
-  const table = game.today?.roundTables.findLast((t) => t.votes.length > 0);
-  if (!table) return null;
-  const atTable = new Set([...game.state.activePlayers.map((p) => p.id), ...table.votes.flatMap((v) => [v.voterId, v.targetId])]);
-  const players = game.history.players
-    .filter((p) => atTable.has(p.id))
-    .map((p) => (p.id === table.banishedPlayerId ? { ...p, status: 'ACTIVE' as const, eliminatedDayId: null } : p));
-  return roundTableScene(players, table.votes);
+export function votesScene(game: GameContextValue, draft: StoryDraft): StoryScene | null {
+  const round = currentRound(game, draft);
+  return round && round.votes.length > 0 ? roundTableScene(round) : null;
+}
+
+/** O banido de uma mesa registrada: o anúncio, o papel (se foi revelado) e os votos que recebeu na última rodada. */
+function banishmentScene(table: RoundTableRecord, banished: Player): StoryScene {
+  const round = lastRound(table.votes);
+  return {
+    kind: 'banishment',
+    player: banished,
+    // Banido(a) sem revelação: a arte não entrega o papel.
+    role: banished.roleHidden ? undefined : table.revealedRole ?? banished.role,
+    votes: table.votes.filter((v) => v.round === round && v.targetId === banished.id).length,
+    ...(table.kind === 'ENDGAME' && { final: true }),
+  };
 }
 
 /** Elenco completo com os mortos e banidos atualizados (serve para qualquer dia). */
 export function castScene(game: GameContextValue): StoryScene {
   return { kind: 'wall', players: game.history.players };
+}
+
+/** "Estilizar ordem cronológica" (no fim da temporada): a trilha inteira, do início ao final. */
+export function trailScene(game: GameContextValue): StoryScene {
+  return { kind: 'trail', steps: seasonTrail(game.history) };
 }
 
 /**
@@ -109,6 +249,8 @@ export function storyScene(game: GameContextValue, draft: StoryDraft): StoryScen
   const { state, history, today, yesterday, playersById } = game;
   const wall: StoryScene = { kind: 'wall', players: history.players };
   if (conversations.length > 0) return { kind: 'conversations', conversations };
+  // Sem banido nem vítima: a arte do jantar e a do Círculo de Fogo é o elenco.
+  if (state.special) return { ...wall, headline: specialLabel[state.special], tone: 'bad' };
 
   switch (state.phase) {
     case 'BREAKFAST': {
@@ -135,18 +277,13 @@ export function storyScene(game: GameContextValue, draft: StoryDraft): StoryScen
 
     case 'ROUND_TABLE':
     case 'ENDGAME_ROUND_TABLE': {
-      // votação em andamento: todos em volta da mesa
-      if (draft.votes.length > 0) return roundTableScene(state.activePlayers, draft.votes);
-      const table = today?.roundTables.findLast((t) => t.banishedPlayerId);
+      // A rodada atual (nunca uma anterior a ela): em andamento, todos em volta da mesa com os votos marcados;
+      // registrada, o banido ou, na Mesa Final unânime (ninguém saiu), quem ficou à mesa.
+      const round = currentRound(game, draft);
+      if (!round) return roundTableScene({ players: state.activePlayers, votes: [] });
+      const table = drafting(draft) ? undefined : latestTable(game);
       const banished = table?.banishedPlayerId ? playersById.get(table.banishedPlayerId) : undefined;
-      if (!banished) return roundTableScene(state.activePlayers, []);
-      return {
-        kind: 'banishment',
-        player: banished,
-        // Reta final: banido(a) sem revelação (a arte não entrega o papel).
-        role: banished.roleHidden ? undefined : table!.revealedRole ?? banished.role,
-        votes: table!.votes.filter((v) => v.targetId === banished.id).length,
-      };
+      return table && banished ? banishmentScene(table, banished) : roundTableScene(round);
     }
 
     case 'TRAITORS_MEETING': {

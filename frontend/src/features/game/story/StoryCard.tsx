@@ -1,8 +1,7 @@
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useRef, type Ref } from 'react';
 import { PER_ROW, PhotoWall } from '../../../components/player/PhotoWall';
 import { Portrait } from '../../../components/player/Portrait';
 import { ShieldIcon } from '../../../components/ui/Icons';
-import { config } from '../../../config/env';
 import { roundTableImage } from '../../../config/roundTableImage';
 import { towerImage } from '../../../config/towerImage';
 import hoodedFigure from '../../../assets/story/encapuzado.svg';
@@ -12,7 +11,10 @@ import type { Player } from '../../../domain/models';
 import { cx } from '../../../lib/cx';
 import { formatMoney } from '../../../lib/format';
 import type { Conversation } from '../../../domain/phrases';
+import { ChestsScene } from './ChestsScene';
+import { TrailScene } from './TrailScene';
 import type { StoryScene } from './storyScene';
+import { Face, FitLine, sameOrigin } from './storyParts';
 import styles from './StoryCard.module.css';
 
 /** A arte é montada em 540×960 e exportada em 2× (1080×1920, o tamanho do story). */
@@ -41,15 +43,6 @@ interface StoryCardProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/**
- * Fotos de outros sites passam pelo proxy do backend: sem isso o navegador
- * não deixa transformar a arte em imagem (CORS).
- */
-function sameOrigin(url: string | null): string | null {
-  if (!url || !/^https?:\/\//i.test(url) || url.startsWith(window.location.origin)) return url;
-  return `${config.apiBaseUrl}/image-proxy?url=${encodeURIComponent(url)}`;
-}
-
 /** Paleta da arte em cada situação (classes .theme-* no CSS). */
 function themeOf(scene: StoryScene): string | undefined {
   switch (scene.kind) {
@@ -62,6 +55,7 @@ function themeOf(scene: StoryScene): string | undefined {
     case 'mission':
       return styles['theme-mission'];
     case 'winners':
+    case 'trail':
       return styles['theme-crown'];
     case 'shields':
       return styles['theme-shield'];
@@ -69,6 +63,7 @@ function themeOf(scene: StoryScene): string | undefined {
       return styles['theme-table'];
     case 'tower':
     case 'noMurder':
+    case 'chests':
       return styles['theme-tower'];
     default:
       return undefined;
@@ -76,10 +71,6 @@ function themeOf(scene: StoryScene): string | undefined {
 }
 
 const proxied = (p: Player): Player => ({ ...p, imageUrl: sameOrigin(p.imageUrl) });
-
-function Face({ player, size = 'sm', hideName }: Readonly<{ player: Player; size?: 'xs' | 'sm' | 'md' | 'lg'; hideName?: boolean }>) {
-  return <Portrait name={player.name} imageUrl={sameOrigin(player.imageUrl)} status={player.status} size={size} hideName={hideName} eager />;
-}
 
 /** Escudo escondido: a moldura com "?" no lugar da foto e "?" no lugar do nome. */
 function HiddenFace() {
@@ -295,52 +286,8 @@ function RoundTable({ players, votes, ballots }: Readonly<{ players: Player[]; v
   );
 }
 
-/** Menor fonte aceita numa linha do anúncio (ainda legível na exportação 2×). */
-const MIN_LINE_FONT = 14;
 /** Frases do anúncio maiores que isso ficam em duas linhas (nome e papel) em vez de uma com a fonte miúda. */
 const REVEAL_ONE_LINE_MAX = 30;
-
-/** Diminui a fonte da linha até o texto caber na largura (sem quebrar). */
-function fitLine(line: HTMLElement): void {
-  line.style.fontSize = '';
-  let size = Number.parseFloat(getComputedStyle(line).fontSize);
-  while (size > MIN_LINE_FONT && line.scrollWidth > line.clientWidth) {
-    size -= 1;
-    line.style.fontSize = `${size}px`;
-  }
-}
-
-/**
- * Refaz o ajuste de todas as linhas da arte. A exportação chama isto depois de carregar as fontes:
- * medida com a fonte provisória, a linha ficaria larga demais com a fonte final.
- */
-export function refitLines(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>('[data-fit-line]').forEach(fitLine);
-}
-
-/**
- * Uma linha de texto que nunca quebra: a fonte diminui até caber na largura da caixa.
- * Na exportação as alturas medidas na tela ficam fixas; se o texto quebrasse de outro jeito
- * na imagem, as linhas se sobreporiam e sairiam da caixa. Sem quebra, isso não acontece.
- */
-function FitLine({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
-  const ref = useRef<HTMLParagraphElement>(null);
-
-  useLayoutEffect(() => {
-    const line = ref.current;
-    if (!line) return;
-    fitLine(line);
-    const refit = () => fitLine(line);
-    document.fonts.addEventListener('loadingdone', refit);
-    return () => document.fonts.removeEventListener('loadingdone', refit);
-  }, [children]);
-
-  return (
-    <p ref={ref} className={cx(styles.fitLine, className)} data-fit-line>
-      {children}
-    </p>
-  );
-}
 
 /** "Parabéns!" / "Infelizmente..." e o papel revelado; nome longo vai numa linha própria. */
 function RoleReveal({ name, role }: Readonly<{ name: string; role: PlayerRole }>) {
@@ -465,7 +412,7 @@ function NameList({ players, hidden = 0 }: Readonly<{ players: Player[]; hidden?
   );
 }
 
-function SceneBody({ scene, currency }: Readonly<{ scene: StoryScene; currency: string }>) {
+function SceneBody({ scene, currency, seasonName }: Readonly<{ scene: StoryScene; currency: string; seasonName: string }>) {
   switch (scene.kind) {
     case 'wall': {
       const rows = Math.ceil(scene.players.length / PER_ROW);
@@ -505,8 +452,8 @@ function SceneBody({ scene, currency }: Readonly<{ scene: StoryScene; currency: 
             </div>
             {/* cada texto numa linha que não quebra (FitLine): a exportação não recalcula a quebra */}
             <FitLine className={styles.bannedName}>{scene.player.name}</FitLine>
-            <FitLine className={styles.announce}>foi banido(a) na Mesa Redonda</FitLine>
-            {scene.role && <RoleReveal name={scene.player.name} role={scene.role} />}
+            <FitLine className={styles.announce}>{`foi banido(a) na ${scene.final ? 'Mesa Final' : 'Mesa Redonda'}`}</FitLine>
+            {scene.role ? <RoleReveal name={scene.player.name} role={scene.role} /> : <FitLine className={styles.secret}>e saiu sem revelar o papel</FitLine>}
           </div>
           {scene.votes > 0 && (
             <div className={cx(styles.box, styles.voteBox)}>
@@ -561,6 +508,12 @@ function SceneBody({ scene, currency }: Readonly<{ scene: StoryScene; currency: 
     case 'roundTable':
       return <RoundTable players={scene.players} votes={scene.votes} ballots={scene.ballots} />;
 
+    case 'chests':
+      return <ChestsScene chests={scene.chests} opened={scene.opened} waiting={scene.waiting} />;
+
+    case 'trail':
+      return <TrailScene steps={scene.steps} seasonName={seasonName} />;
+
     case 'mission':
       return (
         <div className={styles.spotlight}>
@@ -597,12 +550,16 @@ function SceneBody({ scene, currency }: Readonly<{ scene: StoryScene; currency: 
   }
 }
 
-/** Cenas na versão simples: fundo liso, sem filete nem título, com o conteúdo no centro. */
-const PLAIN_SCENES: ReadonlySet<StoryScene['kind']> = new Set(['conversations', 'banishment', 'shields', 'roundTable', 'tower', 'noMurder']);
+/**
+ * Cenas na versão simples: fundo liso, sem filete nem título, com o conteúdo no centro.
+ * Os Baús do Acaso e a ordem cronológica também (com o título deles dentro da cena).
+ */
+const PLAIN_SCENES: ReadonlySet<StoryScene['kind']> = new Set(['conversations', 'banishment', 'shields', 'roundTable', 'tower', 'noMurder', 'chests', 'trail']);
 
 /**
  * Arte vertical para o story do Instagram: fundo régio, título, temporada e a cena do momento.
- * Conversas, banimento, escudos, mesa redonda, torre, noite sem morte e assassinato usam a versão simples.
+ * Conversas, banimento, escudos, mesa redonda, torre, noite sem morte, assassinato, baús e ordem cronológica
+ * usam a versão simples.
  */
 export function StoryCard({ scene, seasonName, currency, ref }: Readonly<StoryCardProps>) {
   const plain = PLAIN_SCENES.has(scene.kind) || (scene.kind === 'elimination' && scene.status === 'MURDERED');
@@ -623,7 +580,7 @@ export function StoryCard({ scene, seasonName, currency, ref }: Readonly<StoryCa
       )}
 
       <main className={styles.stage}>
-        <SceneBody scene={scene} currency={currency} />
+        <SceneBody scene={scene} currency={currency} seasonName={seasonName} />
       </main>
     </div>
   );

@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { Player } from '../../../domain/models';
 import type { Conversation } from '../../../domain/phrases';
 import { fixtures } from '../../../test/fakeApi';
-import { refitLines, StoryCard } from './StoryCard';
+import { StoryCard } from './StoryCard';
 import type { StoryScene } from './storyScene';
+import { refitLines } from './storyParts';
 
 const players = (fixtures.games.manual.at(-1)!.details as unknown as { players: Player[] }).players;
 const withPhotos = players.map((p, i) => ({ ...p, imageUrl: i % 2 ? `https://example.com/${i}.png` : p.imageUrl }));
@@ -48,6 +49,7 @@ const SCENES: [string, StoryScene][] = [
   ['noite sem morte com escudo', { kind: 'noMurder', detail: 'O alvo dos Traidores estava protegido por um escudo.' }],
   ['mesa redonda', { kind: 'roundTable', players: withPhotos, votes: { [withPhotos[0].id]: ballots.length }, ballots }],
   ['mesa redonda cheia', { kind: 'roundTable', players: many.slice(0, 20), votes: {}, ballots: [] }],
+  ['banimento na mesa final sem revelação', { kind: 'banishment', player: withPhotos[3], votes: 2, final: true }],
 ];
 
 describe('arte do Instagram', () => {
@@ -69,5 +71,12 @@ describe('arte do Instagram', () => {
     // sem foto de ninguém (nem iniciais): só a interrogação dentro da moldura
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByTitle('Ninguém')).toHaveClass('framed');
+  });
+
+  it('banido(a) na mesa final sem revelação: o anúncio diz onde foi e que o papel ficou em segredo', () => {
+    render(<StoryCard scene={{ kind: 'banishment', player: withPhotos[3], votes: 2, final: true }} seasonName="Temporada" currency="BRL" />);
+    expect(screen.getByText('foi banido(a) na Mesa Final')).toBeInTheDocument();
+    expect(screen.getByText('e saiu sem revelar o papel')).toBeInTheDocument();
+    expect(screen.queryByText(/era um/)).not.toBeInTheDocument();
   });
 });

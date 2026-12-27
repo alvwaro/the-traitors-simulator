@@ -7,13 +7,27 @@ import { Modal } from '../../../components/ui/Modal';
 import { phaseLabel } from '../../../domain/labels';
 import { toRoman } from '../../../lib/format';
 import { useGame } from '../context/GameContext';
-import { refitLines, STORY_SIZE, StoryCard } from './StoryCard';
+import { STORY_SIZE, StoryCard } from './StoryCard';
 import { useStoryShared } from './StoryContext';
-import { castScene, recordedVotesScene, shieldedToday, shieldScene, storyScene, type StoryScene } from './storyScene';
+import { castScene, chestsStoryScene, shieldedToday, shieldScene, storyScene, trailScene, votesScene, type StoryScene } from './storyScene';
+import { refitLines } from './storyParts';
 import styles from './StoryButton.module.css';
 
 /** Fontes usadas só na arte: são carregadas antes de desenhar. */
-const STORY_FONTS = ['700 49px "Cinzel"', '600 20px "Cinzel"', '400 16px "DM Sans"', '700 16px "DM Sans"', 'italic 600 19px "Cormorant Garamond"', 'italic 400 19px "Cormorant Garamond"', '700 21px "Cormorant Garamond"'];
+const STORY_FONTS = [
+  '700 49px "Cinzel"',
+  '600 20px "Cinzel"',
+  '400 16px "DM Sans"',
+  '500 16px "DM Sans"',
+  '600 16px "DM Sans"',
+  '700 16px "DM Sans"',
+  'italic 600 19px "Cormorant Garamond"',
+  'italic 400 19px "Cormorant Garamond"',
+  '700 21px "Cormorant Garamond"',
+];
+
+/** Nome da arte da ordem cronológica (também no nome do arquivo). */
+const TRAIL_LABEL = 'Ordem cronológica';
 
 interface Request {
   scene: StoryScene;
@@ -49,8 +63,11 @@ async function whenReady(node: HTMLElement) {
  * Botões das artes do Instagram (1080×1920):
  *  - a situação da fase atual;
  *  - o elenco inteiro, com mortos e banidos atualizados;
+ *  - os votos da rodada atual da mesa (na Mesa Final, nunca os de uma rodada anterior);
  *  - quem recebeu escudo hoje (aparece quando há escudos);
- *  - a torre, com um encapuzado no lugar dos Traidores (durante o conclave).
+ *  - a torre, com um encapuzado no lugar dos Traidores (durante o conclave);
+ *  - os Baús do Acaso (no desempate da mesa: fechados enquanto os empatados escolhem, abertos depois);
+ *  - a ordem cronológica da temporada inteira (quando ela acaba).
  */
 export function StoryButton() {
   const game = useGame();
@@ -67,7 +84,11 @@ export function StoryButton() {
   const shieldsToday = shieldedToday(game, draft.shieldIds, draft.hiddenShieldIds);
   const hasShields = shieldsToday.players.length + shieldsToday.hidden > 0;
   const atTable = state.phase === 'ROUND_TABLE' || state.phase === 'ENDGAME_ROUND_TABLE';
-  const votesScene = atTable ? recordedVotesScene(game) : null;
+  // Os votos e os baús são sempre os da rodada atual (na Mesa Final, nunca os de uma rodada anterior).
+  const votes = atTable ? votesScene(game, draft) : null;
+  const chestsScene = atTable ? chestsStoryScene(game, draft) : null;
+  // A ordem cronológica conta a temporada inteira: só depois da revelação final.
+  const finished = state.season.status === 'FINISHED';
 
   useEffect(() => {
     const node = cardRef.current;
@@ -113,10 +134,15 @@ export function StoryButton() {
           <Button variant="ghost" pending={request?.label === `Elenco · ${day}`} disabled={!!request} onClick={() => generate({ scene: castScene(game), label: `Elenco · ${day}` })}>
             Estilizar elenco atualizado
           </Button>
-          {/* Depois de confirmar a votação, a arte principal vira a do banimento; os votos continuam disponíveis. */}
-          {votesScene && draft.votes.length === 0 && (
-            <Button variant="ghost" pending={request?.label === `Votos · ${moment}`} disabled={!!request} onClick={() => generate({ scene: votesScene, label: `Votos · ${moment}` })}>
+          {/* Depois de confirmar a votação, a arte principal vira a do banimento; os votos continuam aqui. */}
+          {votes && (
+            <Button variant="ghost" pending={request?.label === `Votos · ${moment}`} disabled={!!request} onClick={() => generate({ scene: votes, label: `Votos · ${moment}` })}>
               Estilizar votos
+            </Button>
+          )}
+          {chestsScene && (
+            <Button variant="ghost" pending={request?.label === `Baús · ${moment}`} disabled={!!request} onClick={() => generate({ scene: chestsScene, label: `Baús · ${moment}` })}>
+              Estilizar baús
             </Button>
           )}
           {state.phase === 'TRAITORS_MEETING' && (
@@ -127,6 +153,11 @@ export function StoryButton() {
           {hasShields && (
             <Button variant="ghost" pending={request?.label === `Escudos · ${day}`} disabled={!!request} onClick={() => generate({ scene: shieldScene(game, draft.shieldIds, draft.hiddenShieldIds), label: `Escudos · ${day}` })}>
               Estilizar escudos
+            </Button>
+          )}
+          {finished && (
+            <Button variant="ghost" pending={request?.label === TRAIL_LABEL} disabled={!!request} onClick={() => generate({ scene: trailScene(game), label: TRAIL_LABEL })}>
+              Estilizar ordem cronológica
             </Button>
           )}
         </div>
