@@ -2,17 +2,23 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { isTalk, momentEventsOf } from '../../../domain/events';
 import { momentOf } from '../../../domain/moments';
 import type { PlayerView, SimulationEventRecord } from '../../../domain/models';
+import { introLength, openingLength } from '../../../domain/opening';
 import { useGame } from '../context/GameContext';
+import { useMoment } from '../context/MomentContext';
 
-/** O passo a passo de um momento no modo drama. */
+/** O passo a passo de um momento: no modo drama, a história inteira; sem ele, só as cenas de quem apresenta. */
 export interface Drama {
   /** Quantos acontecimentos da história já apareceram. */
   shown: number;
+  /** Onde o passo a passo está, e quantos passos são. */
+  step: number;
   total: number;
   /** Tudo já apareceu: o resto da tela (resultado, escolhas, avançar) pode aparecer. */
   done: boolean;
   next: () => void;
   all: () => void;
+  /** A cena de abertura (a chegada ou a escolha dos Traidores), até onde já foi contada. */
+  opening: { told: SimulationEventRecord[]; ended: boolean } | null;
 }
 
 /** Os números do cabeçalho. */
@@ -45,18 +51,26 @@ function readSeen(key: string): number {
   return Number(read(key)) || 0;
 }
 
+/** O que já está à vista ao abrir o momento: a fala que o apresenta vem junto do primeiro acontecimento. */
+const firstStep = (story: readonly SimulationEventRecord[]): number => Math.min(story.length, introLength(story) + 1);
+
 /**
  * Modo drama (temporada jogável com a opção ligada): os acontecimentos de cada momento aparecem um de cada vez,
  * e o jogador avança quando terminar de ler. O primeiro já aparece; as suas conversas aparecem na hora.
+ * Com apresentador(a), a chegada e a escolha dos Traidores são sempre contadas assim, em qualquer temporada.
  */
 export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { seasonId, state, today } = useGame();
   const phase = state.phase;
-  const on = state.season.mode === 'PLAYER' && !!state.season.drama && !!phase && phase !== 'FINALE';
+  const { manualFree } = useMoment();
   // Cada momento conta só a própria história (e guarda o próprio progresso).
   const moment = momentOf(state);
   const since = moment?.since ?? 0;
-  const total = useMemo(() => (phase ? momentEventsOf(today, phase, since).filter((e) => !isTalk(e)).length : 0), [today, phase, since]);
+  // Na temporada manual, os momentos livres são só as conversas (a cena ficou na primeira parte da fase).
+  const story = useMemo(() => (phase && !manualFree ? momentEventsOf(today, phase, since).filter((e) => !isTalk(e)) : []), [today, phase, since, manualFree]);
+  const scene = openingLength(story, phase);
+  const full = state.season.mode === 'PLAYER' && !!state.season.drama && !!phase && phase !== 'FINALE';
+  const total = full ? story.length : scene;
   const key = `drama:${seasonId}:${state.day}:${phase}${moment ? `:${moment.key}` : ''}`;
   const [progress, setProgress] = useState(() => ({ key, seen: readSeen(key) }));
   // Outro momento: retoma o que já foi visto nele (sem piscar o progresso do anterior).
@@ -71,10 +85,19 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   );
 
   const drama = useMemo<Drama | null>(() => {
-    if (!on) return null;
-    const shown = Math.min(total, Math.max(seen, 1));
-    return { shown, total, done: shown >= total, next: () => go(shown + 1), all: () => go(total) };
-  }, [on, seen, total, go]);
+    if (!full && !scene) return null;
+    const step = Math.min(total, Math.max(seen, scene ? 1 : firstStep(story)));
+    const done = step >= total;
+    return {
+      shown: done ? story.length : step,
+      step,
+      total,
+      done,
+      next: () => go(step + 1),
+      all: () => go(total),
+      opening: scene ? { told: story.slice(0, Math.min(step, scene)), ended: step >= scene } : null,
+    };
+  }, [full, scene, story, seen, total, go]);
 
   return <DramaContext.Provider value={drama}>{children}</DramaContext.Provider>;
 }

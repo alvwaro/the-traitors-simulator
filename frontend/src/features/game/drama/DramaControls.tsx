@@ -5,26 +5,27 @@ import styles from './Drama.module.css';
 
 /**
  * Barra do modo drama: mostra o próximo acontecimento (ou o resto de uma vez).
- * A cada passo, a tela acompanha o que acabou de aparecer.
+ * A cada passo, a tela acompanha o que acabou de aparecer (nas cenas de abertura, a imagem e a legenda não saem do lugar).
  */
 export function DramaControls() {
   const drama = useDrama();
   const anchor = useRef<HTMLDivElement>(null);
-  const shown = drama?.shown ?? 0;
-  const previous = useRef(shown);
+  const step = drama?.step ?? 0;
+  const inScene = drama?.opening?.told.length === step;
+  const previous = useRef(step);
   useEffect(() => {
-    if (shown > previous.current) anchor.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    previous.current = shown;
-  }, [shown]);
+    if (step > previous.current && !inScene) anchor.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    previous.current = step;
+  }, [step, inScene]);
 
   if (!drama) return null;
   return (
     <>
       <div ref={anchor} className={styles.anchor} aria-hidden="true" />
       {!drama.done && (
-        <div className={styles.bar} role="group" aria-label="Avançar na história">
+        <div className={styles.bar} role="group" aria-label="Avançar na história" data-docked>
           <span className={styles.count}>
-            {drama.shown} de {drama.total}
+            {drama.step} de {drama.total}
           </span>
           <Button variant="quiet" size="sm" onClick={drama.all}>
             Mostrar tudo

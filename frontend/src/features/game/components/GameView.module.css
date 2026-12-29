@@ -18,6 +18,11 @@
   gap: var(--gap);
 }
 
+/* temporada manual: o registro da fase, depois da fala de quem apresenta */
+.afterHost {
+  margin-top: 1.8rem;
+}
+
 /* modo drama: o elenco espera a história do momento terminar */
 .waiting {
   margin: 0;

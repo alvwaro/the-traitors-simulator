@@ -1,0 +1,335 @@
+/* a chegada: o castelo ao anoitecer. O quadro (tamanho e proporção) é o .picture de Stage.module.css; aqui, tudo é medido
+   pela altura dele (cqh), para a composição ser a mesma em qualquer janela. */
+.scene {
+  --window: #eeb650;
+}
+
+/* a câmera se aproxima devagar da porta, um pouco a cada fala */
+.set {
+  position: absolute;
+  inset: 0;
+  transform: scale(calc(1 + var(--step) * 0.012));
+  transform-origin: 50% 62%;
+  transition: transform 4.5s cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+
+.entering .set {
+  transform: scale(1.5);
+}
+
+.castle {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- luzes ---------- */
+.lights {
+  fill: var(--window);
+  transition: fill 1.4s var(--ease);
+}
+
+.omen {
+  --window: #ff8a6a;
+}
+
+.torchGlow,
+.flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: flicker 1.7s ease-in-out infinite alternate;
+}
+
+.torchGlow {
+  transform-origin: 50% 50%;
+}
+
+@keyframes flicker {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.93, 1.06);
+  }
+  70% {
+    transform: scale(1.05, 0.96);
+  }
+  100% {
+    transform: scale(0.97, 1.04);
+  }
+}
+
+.pennant {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: wave 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes wave {
+  from {
+    transform: skewY(-5deg);
+  }
+  to {
+    transform: skewY(8deg) scaleX(0.92);
+  }
+}
+
+/* ---------- as portas ---------- */
+.leafLeft,
+.leafRight {
+  transition: transform 2.6s cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+.leafLeft {
+  transform-origin: 935px 640px;
+}
+
+.leafRight {
+  transform-origin: 1165px 640px;
+}
+
+.open .leafLeft,
+.open .leafRight {
+  transform: scaleX(0.14);
+}
+
+.beam {
+  opacity: 0;
+  filter: blur(16px);
+  transition: opacity 2.6s var(--ease);
+}
+
+.open .beam {
+  opacity: 0.5;
+}
+
+.omen .beam {
+  opacity: 0.2;
+}
+
+.entering .beam {
+  opacity: 1;
+}
+
+/* ---------- névoa ---------- */
+.mist,
+.mistBack {
+  animation: drift 26s ease-in-out infinite alternate;
+}
+
+.mistBack {
+  animation-duration: 34s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-160px);
+  }
+  to {
+    transform: translateX(200px);
+  }
+}
+
+/* ---------- quem apresenta, na porta ---------- */
+.presenter {
+  position: absolute;
+  bottom: 29.5%;
+  left: 50%;
+  width: 21cqh;
+  filter: drop-shadow(0 0 5cqh rgb(255 190 90 / 0.55));
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  transition: transform 1.8s var(--ease), opacity 1.6s var(--ease);
+  animation: emerge 2.2s 0.9s both;
+}
+
+/* o tamanho do retrato vem da cena, não da classe dele; atrás das iniciais (sem foto), um fundo liso */
+.presenter > div,
+.guest > div {
+  width: 100%;
+  background: linear-gradient(#33251b, #1a110c) center / 86% 92% no-repeat;
+}
+
+@keyframes emerge {
+  from {
+    opacity: 0;
+    filter: brightness(0.1);
+  }
+}
+
+/* desce a escadaria para olhar alguém de perto */
+.close .presenter {
+  transform: translate(-50%, 9%) scale(1.12);
+}
+
+.entering .presenter {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.72);
+}
+
+/* ---------- os convidados ---------- */
+.crowd {
+  --w: 13cqh;
+  --gap: 2.1cqh;
+  --row: var(--wide);
+  position: absolute;
+  right: 0;
+  bottom: 3.2cqh;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--gap);
+  width: calc(var(--row) * (var(--w) + var(--gap)));
+  max-width: 100%;
+  margin: 0 auto;
+  transform-origin: 50% 0;
+  transition: transform 3.6s cubic-bezier(0.5, 0, 0.3, 1), opacity 2.4s 1s linear;
+}
+
+.guest {
+  --half: var(--wide-half);
+  position: relative;
+  width: var(--w);
+  translate: calc(var(--half) * (var(--w) + var(--gap)) / 2) 0;
+  /* a fila de trás aparece por cima dos ombros da fila da frente */
+  margin-top: calc(var(--w) * -0.62);
+  transition: transform 0.9s var(--ease), filter 0.9s var(--ease);
+  animation: arrive 0.9s calc(1.6s + var(--i) * 0.09s) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+}
+
+.dimmed {
+  filter: brightness(0.42);
+}
+
+.called {
+  z-index: 3;
+  filter: drop-shadow(0 0 3.2cqh rgb(255 200 110 / 0.75));
+  transform: translateY(-30%) scale(1.7);
+}
+
+.bold {
+  z-index: 3;
+  filter: drop-shadow(0 0 2.8cqh rgb(255 200 110 / 0.7));
+  transform: translateY(-30%) scale(1.5);
+}
+
+.shy {
+  z-index: 2;
+  filter: brightness(0.75);
+  transform: translateY(12%) scale(0.86) rotate(-4deg);
+}
+
+/* "entrem!": o grupo some porta adentro */
+.entering .crowd {
+  opacity: 0;
+  transform: translateY(-34%) scale(0.3);
+}
+
+/* Traidores de um lado, Fiéis do outro: tudo fica vermelho */
+.tint {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(#a81d1d, #e2452f 70%);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 1.4s var(--ease);
+}
+
+.omen .tint {
+  opacity: 0.94;
+}
+
+/* a imagem escurece até a legenda */
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(to top, #0b0806 0%, transparent 16%), radial-gradient(ellipse 85% 100% at 50% 50%, transparent 58%, rgb(8 4 3 / 0.72) 100%);
+}
+
+/* ---------- o portão de ferro, em primeiro plano ---------- */
+.gates {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  perspective: 180cqh;
+  animation: gates-gone 0.5s 3.3s forwards;
+}
+
+.gateLeft,
+.gateRight {
+  position: absolute;
+  top: 0;
+  width: 50.2%;
+  height: 100%;
+  animation: swing 3s 0.5s cubic-bezier(0.55, 0, 0.3, 1) both;
+}
+
+.gateLeft {
+  --open: -96deg;
+  left: 0;
+  transform-origin: 0 50%;
+}
+
+.gateRight {
+  --open: 96deg;
+  right: 0;
+  transform-origin: 100% 50%;
+}
+
+@keyframes swing {
+  to {
+    transform: rotateY(var(--open));
+  }
+}
+
+@keyframes gates-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .presenter {
+    width: 21cqh;
+  }
+
+  .crowd {
+    --w: 9.6cqh;
+    --gap: 1.6cqh;
+    --row: var(--narrow);
+  }
+
+  .guest {
+    --half: var(--narrow-half);
+    margin-top: calc(var(--w) * -0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presenter,
+  .guest,
+  .mist,
+  .mistBack,
+  .pennant,
+  .flame,
+  .torchGlow {
+    animation: none;
+  }
+
+  .gates {
+    display: none;
+  }
+}

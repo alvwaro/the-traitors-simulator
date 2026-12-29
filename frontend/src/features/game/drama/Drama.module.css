@@ -10,6 +10,7 @@
   bottom: 1rem;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.8rem;
@@ -28,4 +29,13 @@
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+/* no celular, a barra usa a margem do painel */
+@media (max-width: 640px) {
+  .bar {
+    gap: 0.5rem;
+    margin-inline: -1.2rem;
+    padding: 0.6rem 0.8rem;
+  }
 }
