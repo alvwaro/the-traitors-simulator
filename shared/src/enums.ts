@@ -78,6 +78,17 @@ export const SeasonMode = enumOf('MANUAL', 'AUTOMATIC', 'PLAYER');
 export type SeasonMode = EnumValue<typeof SeasonMode>;
 
 /**
+ * Modo Jogador: o papel do usuário na escolha dos Traidores. RANDOM: a mesma chance de qualquer cadeira à mesa;
+ * FAITHFUL e TRAITOR: o toque no ombro já está decidido (sendo Fiel, um convite dos Traidores ainda pode vir depois).
+ */
+export const HumanRole = enumOf('RANDOM', 'FAITHFUL', 'TRAITOR');
+export type HumanRole = EnumValue<typeof HumanRole>;
+
+/** O jeito de quem apresenta a temporada: cada um tem o próprio roteiro de falas (ver hostScripts.ts). */
+export const HostPersona = enumOf('THEATRICAL', 'DEADPAN');
+export type HostPersona = EnumValue<typeof HostPersona>;
+
+/**
  * Tipo de acontecimento narrado pela simulação automática.
  * PLAYER: fala do jogador humano (conta no limite de conversas). REACTION: resposta de um personagem a ele.
  * APPROACH: um personagem vem falar com o jogador humano (fofoca, aviso, convite, cobrança...).
@@ -103,6 +114,8 @@ export const SimulationEventKind = enumOf(
   'MOMENT',
   // Alguém novo entra no castelo no meio da temporada, na abertura da mesa redonda.
   'ENTRANCE',
+  // Quem apresenta a temporada: uma fala (entre aspas), uma marcação de cena ou as duas, nessa ordem.
+  'HOST',
 );
 export type SimulationEventKind = EnumValue<typeof SimulationEventKind>;
 

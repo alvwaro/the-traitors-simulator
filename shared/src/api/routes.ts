@@ -11,7 +11,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type RouteAccess = 'public' | 'user' | 'owner';
 
 /** Regra de dono do recurso (só o backend confere: depende dos dados). */
-export type ResourceGuard = 'season' | 'cast' | 'character';
+export type ResourceGuard = 'season' | 'cast' | 'character' | 'host';
 
 /** Grupo de limite de requisições por IP (além do limite geral do gateway). */
 export type RateLimitGroup = 'auth' | 'imageProxy';
@@ -32,12 +32,13 @@ const PHASE = `${SEASON}/phase`;
 const PLAYER = `${SEASON}/players/:playerId`;
 const CAST = '/casts/:castId';
 const CHARACTER = '/characters/:characterId';
+const HOST = '/hosts/:hostId';
 
 /**
  * Política de acesso. O site só funciona logado:
  *  - sem sessão: só cadastro, login, logout e "quem sou eu";
  *  - logado: vitrines (publicações, cada uma uma cópia congelada) e a biblioteca
- *    (temporadas, casts e personagens de quem criou);
+ *    (temporadas, casts, personagens e apresentadores de quem criou);
  *  - donos do site: alterar comportamentos e frases (valem para todos).
  */
 export const API_ROUTES = {
@@ -76,6 +77,12 @@ export const API_ROUTES = {
   'casts.ranking': route({ method: 'GET', path: `${CAST}/ranking`, access: 'user', guard: 'cast' }),
   'casts.randomizeBehaviors': route({ method: 'POST', path: `${CAST}/randomize-behaviors`, access: 'user', guard: 'cast' }),
   'casts.memberPhoto': route({ method: 'PATCH', path: `${CAST}/members/:characterId/photo`, access: 'user', guard: 'cast' }),
+
+  // Apresentadores: quem recebe os jogadores e fala nas temporadas
+  'hosts.create': route({ method: 'POST', path: '/hosts', access: 'user' }),
+  'hosts.list': route({ method: 'GET', path: '/hosts', access: 'user' }),
+  'hosts.update': route({ method: 'PATCH', path: HOST, access: 'user', guard: 'host' }),
+  'hosts.remove': route({ method: 'DELETE', path: HOST, access: 'user', guard: 'host' }),
 
   // Frases e comportamentos: todos leem, só os donos do site alteram
   'phrases.list': route({ method: 'GET', path: '/phrases', access: 'user' }),

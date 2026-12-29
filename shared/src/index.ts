@@ -9,6 +9,7 @@ export * from './rooms';
 export * from './plan';
 export * from './behaviors';
 export * from './phrases';
+export * from './hosts';
 export * from './humanActions';
 export * from './stats';
 export * from './api/routes';
