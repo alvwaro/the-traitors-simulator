@@ -1,4 +1,4 @@
-import type { SeasonMode } from '../../domain/enums';
+import type { HumanRole, SeasonMode } from '../../domain/enums';
 import type { Cast, MissionPool, PrizeTransaction, Season, SeasonDetails, SeasonPlan } from '../../domain/models';
 import type { IHttpClient } from '../http/HttpClient';
 
@@ -15,12 +15,16 @@ export interface SimulationSettings {
   /** O roteiro: cada parte enviada troca a de antes por inteiro; as que faltam ficam como estão. */
   plan?: Partial<SeasonPlan>;
   interactionLimit?: number;
+  /** Modo Jogador: ser Fiel, ser Traidor(a) ou deixar para o sorteio. */
+  humanRole?: HumanRole;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama?: boolean;
   /** Mostrar as falas da biblioteca de frases. */
   showPhrases?: boolean;
   /** O banco de personagens (Convidado Surpresa). */
   reserveIds?: string[];
+  /** Quem apresenta (null: ninguém; sem o campo, fica como está). */
+  hostId?: string | null;
 }
 
 export interface CreateSeasonInput extends PrizeSettings, SimulationSettings {

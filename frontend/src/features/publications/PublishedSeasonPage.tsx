@@ -1,4 +1,4 @@
-import { planFrom, samePlan } from '@traitors/shared';
+import { hostStyle, planFrom, samePlan } from '@traitors/shared';
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useServices } from '../../app/services';
@@ -6,7 +6,7 @@ import { PortraitGrid } from '../../components/player/PortraitGrid';
 import { PortraitStyleProvider } from '../../components/player/PortraitStyle';
 import { Button } from '../../components/ui/Button';
 import { ErrorState, Loading } from '../../components/ui/States';
-import type { Edition, Publication } from '../../domain/models';
+import type { Edition, HostProfile, Publication } from '../../domain/models';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useResource } from '../../hooks/useResource';
 import { formatDate, initials } from '../../lib/format';
@@ -32,14 +32,22 @@ function Cover({ name, imageUrl }: Readonly<{ name: string; imageUrl: string | n
   );
 }
 
-/** Os números da temporada: o elenco e a temporada do programa (com ou sem mudanças de quem criou). */
-function Facts({ players, edition, changed }: Readonly<{ players: number; edition: Edition | undefined; changed: boolean }>) {
+/** Os números da temporada: o elenco, quem apresenta e a temporada do programa (com ou sem mudanças de quem criou). */
+function Facts({ players, host, edition, changed }: Readonly<{ players: number; host: HostProfile | null; edition: Edition | undefined; changed: boolean }>) {
   return (
     <dl className={styles.facts}>
       <div>
         <dt>Participantes</dt>
         <dd>{players}</dd>
       </div>
+      {host && (
+        <div>
+          <dt>Apresentação</dt>
+          <dd>
+            {host.name} ({hostStyle(host.persona).label.toLowerCase()})
+          </dd>
+        </div>
+      )}
       {edition && (
         <div>
           <dt>Missões e reviravoltas</dt>
@@ -150,7 +158,7 @@ export function PublishedSeasonPage() {
         </div>
       </header>
 
-      <Facts players={p.snapshot.characters.length} edition={edition} changed={changed} />
+      <Facts players={p.snapshot.characters.length} host={p.season.host ?? null} edition={edition} changed={changed} />
       <CastPanel publication={p} onCopy={() => setCopying('cast')} />
       {edition && !changed && <EditionPanel edition={edition} />}
       {edition && changed && guide.data && <PublishedPlan season={p.season} edition={edition} guide={guide.data} />}

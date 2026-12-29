@@ -1,3 +1,4 @@
+import type { Host } from '../domain/models';
 import type { IHttpClient } from '../services/http/HttpClient';
 import { ApiError } from '../services/http/HttpClient';
 import data from './fixtures/api.json';
@@ -44,6 +45,12 @@ export interface Call {
   body?: unknown;
 }
 
+/** Quem apresenta, na biblioteca dos testes: um de cada estilo (só um tem foto). */
+export const HOSTS: readonly Host[] = [
+  { id: 'host-alan', name: 'Alan Cumming', imageUrl: 'https://example.com/alan.png', persona: 'THEATRICAL', createdAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'host-claudia', name: 'Claudia Winkleman', imageUrl: null, persona: 'DEADPAN', createdAt: '2026-01-02T00:00:00.000Z' },
+];
+
 /**
  * Cliente HTTP falso: responde com as gravações e anota cada chamada.
  * `snapshot` é a temporada que a tela está vendo; `fail` faz as escritas darem erro (para testar as mensagens).
@@ -56,6 +63,8 @@ export class FakeApi implements IHttpClient {
   history: unknown = null;
   /** As temporadas da biblioteca (dá para trocar o estado de cada uma). */
   seasons: unknown[] = fixtures.seasons;
+  /** Os apresentadores da biblioteca (criar, editar e remover mudam a lista). */
+  hosts: Host[] = [...HOSTS];
 
   get<T>(path: string, query?: Record<string, string | undefined>): Promise<T> {
     this.calls.push({ method: 'GET', path, body: query });
@@ -72,6 +81,7 @@ export class FakeApi implements IHttpClient {
 
   async delete(path: string): Promise<void> {
     await this.write('DELETE', path);
+    this.hosts = this.hosts.filter((h) => path !== `/hosts/${h.id}`);
   }
 
   private async write<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -96,6 +106,7 @@ export class FakeApi implements IHttpClient {
     if (path === '/behaviors') return fixtures.behaviors;
     if (path === '/phrases') return fixtures.phrases;
     if (path === '/editions') return fixtures.editions;
+    if (path === '/hosts') return this.hosts;
     if (path === '/characters') return fixtures.characters;
     if (/^\/participants\/[^/]+$/.test(path)) return participantFixture(this.user === fixtures.owner.user);
     if (/^\/characters\/[^/]+$/.test(path)) return fixtures.characters[0];
@@ -117,6 +128,7 @@ export class FakeApi implements IHttpClient {
   private written(path: string, body: unknown): unknown {
     const s = this.snapshot;
     if (path.startsWith('/auth/')) return path === '/auth/logout' ? undefined : { user: this.user };
+    if (path.startsWith('/hosts') && body) return this.saveHost(path.split('/')[2], body as Partial<Host>);
     if (/^\/seasons\/[^/]+\/(state|advance|back|start|endgame|simulate|interactions|invites|room|moment)$/.test(path)) return s.state;
     if (/^\/seasons\/[^/]+\/phase\/round-table$/.test(path) || /endgame-round-table$/.test(path)) {
       const table = body as { banishedPlayerId?: string; chests?: { chest: number; playerId: string; empty: boolean }[] } | undefined;
@@ -137,6 +149,13 @@ export class FakeApi implements IHttpClient {
     if (path.startsWith('/behaviors')) return fixtures.behaviors[0];
     if (path.startsWith('/phrases')) return fixtures.phrases[0];
     return {};
+  }
+
+  private saveHost(id: string | undefined, input: Partial<Host>): Host {
+    const before = this.hosts.find((h) => h.id === id);
+    const saved: Host = { id: `host-${this.hosts.length + 1}`, name: '', imageUrl: null, persona: 'THEATRICAL', createdAt: '2026-01-03T00:00:00.000Z', ...before, ...input };
+    this.hosts = before ? this.hosts.map((h) => (h === before ? saved : h)) : [...this.hosts, saved];
+    return saved;
   }
 }
 

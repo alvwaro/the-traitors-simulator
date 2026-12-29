@@ -6,9 +6,9 @@ import { Field, Input } from '../../../components/ui/Form';
 import { Panel } from '../../../components/ui/Panel';
 import type { SeasonDetails } from '../../../domain/models';
 import { useAction } from '../../../hooks/useAction';
-import type { SeasonMode } from '../../../domain/enums';
+import type { HumanRole, SeasonMode } from '../../../domain/enums';
 import { ModePicker } from './ModePicker';
-import { ConversationsField } from './PlayerFields';
+import { ConversationsField, RoleField } from './PlayerFields';
 import { ChaosField, DisplayFields, displayOf, type DisplayDraft } from './SimulationFields';
 import { PrizeFields, type PrizeDraft } from './PrizeFields';
 import { SaveAsCastModal } from './SaveAsCastModal';
@@ -28,6 +28,7 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
   const [mode, setMode] = useState<SeasonMode>(season.mode);
   const [chaos, setChaos] = useState(season.chaos);
   const [interactionLimit, setInteractionLimit] = useState(season.interactionLimit);
+  const [role, setRole] = useState<HumanRole>(season.humanRole ?? 'RANDOM');
   const [display, setDisplay] = useState<DisplayDraft>(() => displayOf(season));
   const [savingCast, setSavingCast] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -37,7 +38,7 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
       seasons.update(season.id, {
         name: name.trim(),
         mode,
-        ...(mode === 'PLAYER' ? { interactionLimit } : {}),
+        ...(mode === 'PLAYER' ? { interactionLimit, humanRole: role } : {}),
         ...(mode !== 'MANUAL' ? { chaos, showPhrases: display.showPhrases, drama: mode === 'PLAYER' && display.drama } : {}),
         currency: prize.currency,
         initialPrizePot: Number(prize.initialPrizePot || 0),
@@ -51,6 +52,7 @@ export function SeasonSettingsPanel({ season, onChanged }: Readonly<{ season: Se
       <div className={styles.formStack}>
         <Field label="Nome">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />}</Field>
         {mode !== 'PLAYER' && <ModePicker value={mode} onChange={setMode} withPlayer={false} />}
+        {mode === 'PLAYER' && <RoleField value={role} onChange={setRole} players={season.players.length} />}
         {mode !== 'MANUAL' && (
           <div className={styles.options}>
             {mode === 'PLAYER' && <ConversationsField value={interactionLimit} onChange={setInteractionLimit} />}

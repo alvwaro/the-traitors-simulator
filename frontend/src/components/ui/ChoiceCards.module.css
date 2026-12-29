@@ -1,0 +1,80 @@
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: 0.45rem;
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cards {
+  --least: 200px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--least)), 1fr));
+  gap: 1rem;
+}
+
+/* o retrato ocupa parte do cartão: o texto ao lado precisa de lugar */
+.withMedia {
+  --least: 260px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  color: var(--text-muted);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.card:hover {
+  border-color: var(--parchment);
+}
+
+/* o rádio fica escondido: quem mostra o foco é o cartão */
+.card:has(:focus-visible) {
+  outline: 2px solid var(--parchment);
+  outline-offset: 2px;
+}
+
+.card.on {
+  background: var(--surface-accent);
+  border-color: var(--accent-bright);
+  box-shadow: inset 4px 0 0 var(--accent-bright);
+}
+
+.group:disabled .card {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.body {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.title {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.text {
+  font-size: 0.85rem;
+  line-height: 1.45;
+}

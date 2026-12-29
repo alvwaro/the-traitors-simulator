@@ -29,6 +29,7 @@ const ROUTES = [
   '/biblioteca/casts/sem-cast',
   `/participantes/${fixtures.characters[0].id}`,
   '/biblioteca/personagens',
+  '/biblioteca/apresentadores',
   '/biblioteca/comportamentos',
   '/biblioteca/frases',
   '/temporadas/nova',

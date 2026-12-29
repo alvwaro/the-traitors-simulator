@@ -2,6 +2,8 @@
 export {
   EndgameChoice,
   GamePhase,
+  HostPersona,
+  HumanRole,
   MurderOutcome,
   PhrasePhase,
   PhraseTone,

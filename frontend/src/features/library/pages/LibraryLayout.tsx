@@ -7,11 +7,12 @@ const TABS = [
   { to: '/biblioteca', label: 'Temporadas', end: true },
   { to: '/biblioteca/casts', label: 'Casts' },
   { to: '/biblioteca/personagens', label: 'Personagens' },
+  { to: '/biblioteca/apresentadores', label: 'Apresentadores' },
   { to: '/biblioteca/comportamentos', label: 'Comportamentos' },
   { to: '/biblioteca/frases', label: 'Frases' },
 ];
 
-/** Biblioteca de quem está logado: temporadas, casts e personagens seus (e o que publicou); comportamentos e frases do site. */
+/** Biblioteca de quem está logado: temporadas, casts, personagens e apresentadores seus (e o que publicou); comportamentos e frases do site. */
 export function LibraryLayout() {
   return (
     <div className={styles.page}>

@@ -83,6 +83,18 @@ describe('página da temporada publicada', () => {
     expect(within(cast).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(usSeason.snapshot.characters.map((c) => `/participantes/${c.characterId}`));
   });
 
+  it('diz quem apresenta, quando alguém apresenta', async () => {
+    const hosted = { ...usSeason, season: { ...usSeason.season!, host: { name: 'Alan Cumming', imageUrl: null, persona: 'THEATRICAL' } } };
+    const { unmount } = renderApp(`/publicacoes/${usSeason.id}`, new PatchedApi({ [`/publications/${usSeason.id}`]: hosted }));
+    await settled();
+    expect((await screen.findByText('Apresentação')).nextElementSibling).toHaveTextContent('Alan Cumming (teatral)');
+    unmount();
+    renderApp(`/publicacoes/${usSeason.id}`);
+    await settled();
+    expect(await screen.findByText('Participantes')).toBeInTheDocument();
+    expect(screen.queryByText('Apresentação')).not.toBeInTheDocument();
+  });
+
   it('copia a temporada inteira (com as configurações) ou só o elenco', async () => {
     const view = renderApp(`/publicacoes/${usSeason.id}`);
     await settled();
@@ -176,7 +188,7 @@ describe('biblioteca: suas temporadas e o que você publicou', () => {
     await waitFor(() => expect(view.router.state.location.pathname).toBe('/biblioteca'));
     await settled();
     const tabs = screen.getByRole('navigation', { name: 'Seções da biblioteca' });
-    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Temporadas', 'Casts', 'Personagens', 'Comportamentos', 'Frases']);
+    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Temporadas', 'Casts', 'Personagens', 'Apresentadores', 'Comportamentos', 'Frases']);
     expect(screen.getByRole('region', { name: 'Minhas temporadas' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Minhas publicações' })).toBeInTheDocument();
     const me = (fixtures.me.user as { username: string }).username;

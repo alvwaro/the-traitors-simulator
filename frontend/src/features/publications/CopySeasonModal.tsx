@@ -81,7 +81,7 @@ export function CopySeasonModal({ publication, onClose }: Readonly<{ publication
         </Field>
       )}
       <p>
-        A temporada vai para a sua biblioteca com as mesmas configurações (missões, prêmio, moeda...) e o elenco publicado, pronta para começar.
+        A temporada vai para a sua biblioteca com as mesmas configurações (missões, prêmio, quem apresenta...) e o elenco publicado, pronta para começar.
         Personagens que você já tem (mesmo nome) são reaproveitados; os outros são criados.
       </p>
     </Modal>

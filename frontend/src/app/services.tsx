@@ -5,6 +5,7 @@ import type { IHttpClient } from '../services/http/HttpClient';
 import { CastService, type ICastService } from '../services/api/CastService';
 import { CharacterService, type ICharacterService } from '../services/api/CharacterService';
 import { GameService, type IGameService } from '../services/api/GameService';
+import { HostService, type IHostService } from '../services/api/HostService';
 import { PhaseService, type IPhaseService } from '../services/api/PhaseService';
 import { PhraseService, type IPhraseService } from '../services/api/PhraseService';
 import { PlayerService, type IPlayerService } from '../services/api/PlayerService';
@@ -19,6 +20,7 @@ import { EditionService, type IEditionService } from '../services/api/EditionSer
 export interface Services {
   characters: ICharacterService;
   casts: ICastService;
+  hosts: IHostService;
   seasons: ISeasonService;
   players: IPlayerService;
   game: IGameService;
@@ -36,6 +38,7 @@ export function createServices(http: IHttpClient = new FetchHttpClient(config.ap
   return {
     characters: new CharacterService(http),
     casts: new CastService(http),
+    hosts: new HostService(http),
     seasons: new SeasonService(http),
     players: new PlayerService(http),
     game: new GameService(http),
