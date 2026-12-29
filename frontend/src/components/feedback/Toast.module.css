@@ -9,6 +9,11 @@
   width: min(360px, calc(100vw - 2.5rem));
 }
 
+/* com uma barra fixa no pé da tela (o passo a passo da história), os avisos ficam acima dela */
+body:has([data-docked]) .stack {
+  bottom: 7.2rem;
+}
+
 .toast {
   display: grid;
   gap: 0.1rem;

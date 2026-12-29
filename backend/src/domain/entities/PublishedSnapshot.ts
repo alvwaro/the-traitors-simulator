@@ -1,3 +1,4 @@
+import type { HostProfile } from '@traitors/shared';
 import { SeasonMode } from '../enums';
 import { BehaviorEffects } from './Behavior';
 import { MissionPool } from './Season';
@@ -52,4 +53,6 @@ export interface PublishedSeason {
   maxPrizePot: number | null;
   drama: boolean;
   showPhrases: boolean;
+  /** Quem apresenta: entra na biblioteca de quem copia. */
+  host: HostProfile | null;
 }

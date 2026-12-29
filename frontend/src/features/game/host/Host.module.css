@@ -1,0 +1,75 @@
+/* a fala de quem apresenta no meio da narrativa (as cenas de abertura ficam em Stage.module.css) */
+.speech {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: center;
+  padding: 1.1rem 1.3rem;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--gold);
+}
+
+/* uma cena inteira (na crônica): o retrato fica junto do começo da fala */
+.speech:has(.line:nth-of-type(4)) {
+  align-items: start;
+}
+
+.speech > .lines:only-child {
+  grid-column: 1 / -1;
+}
+
+.lines {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.speaker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.action {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.quote {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.35rem;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--parchment);
+}
+
+.action strong,
+.quote strong {
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.secrecy {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
+@media (max-width: 480px) {
+  .speech {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}

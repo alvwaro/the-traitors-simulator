@@ -9,6 +9,7 @@ import type { Player, SeasonDetails } from '../../../domain/models';
 import { useAction } from '../../../hooks/useAction';
 import { formatMoney } from '../../../lib/format';
 import { seasonModeLabel } from '../../../domain/labels';
+import { HostPanel } from '../../hosts/HostPanel';
 import { RelationshipsPanel } from '../../simulation/components/RelationshipsPanel';
 import { isPlayable, planSummary, type PlanDraft } from '../plan/planDraft';
 import { PlanPanel } from '../plan/PlanPanel';
@@ -35,6 +36,9 @@ export function SeasonSetup({ season, onChanged }: Readonly<SeasonSetupProps>) {
   const plan = useSavedPlan(season);
   const start = useAction(() => game.start(season.id), { success: 'Os portões do castelo se abriram' });
   const saveReserves = useAction((reserveIds: string[]) => seasons.update(season.id, { reserveIds }), { success: 'Banco de personagens guardado' });
+  const saveHost = useAction((hostId: string | null) => seasons.update(season.id, { hostId }), {
+    success: (s) => (s.host ? `Apresentação: ${s.host.name}` : 'Temporada sem apresentador(a)'),
+  });
   const simulated = season.mode !== 'MANUAL';
   const missing = whatIsMissing(season, plan.draft);
 
@@ -71,6 +75,7 @@ export function SeasonSetup({ season, onChanged }: Readonly<SeasonSetupProps>) {
             }}
           />
         )}
+        <HostPanel value={season.host?.id ?? null} current={season.host} disabled={saveHost.pending} onChange={fireAndForget(async (id: string | null) => (await saveHost.run(id)) && onChanged())} />
         <SeasonSettingsPanel season={season} onChanged={onChanged} />
         {season.mode === 'PLAYER' && <RoomsPanel value={plan.draft} onChange={plan.change} status={<SaveStatus state={plan.state} />} />}
         {simulated && <PlanPanel value={plan.draft} onChange={plan.change} mode={season.mode} currency={season.currency} status={<SaveStatus state={plan.state} />} />}

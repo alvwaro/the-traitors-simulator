@@ -2,7 +2,7 @@
   display: flex;
   gap: 0.25rem;
   margin: -1rem 0 var(--gap);
-  overflow-x: auto;
+  overflow: auto hidden;
   border-bottom: 1px solid var(--border);
 }
 
@@ -23,4 +23,11 @@
 .active {
   color: var(--text);
   border-bottom-color: var(--accent-bright);
+}
+
+/* no celular, a próxima aba aparece pela metade: dá para ver que há mais */
+@media (max-width: 640px) {
+  .tab {
+    padding-inline: 0.7rem;
+  }
 }

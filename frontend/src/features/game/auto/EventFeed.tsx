@@ -5,12 +5,15 @@ import { renderEvent, type RenderedEvent } from "../../../domain/events";
 import type { Player, SimulationEventRecord } from "../../../domain/models";
 import type { ConversationPart } from "../../../domain/phrases";
 import { cx } from "../../../lib/cx";
+import { HostSpeech } from "../host/HostSpeech";
 import { useCastAsOf } from "./CastAsOf";
+import { Line } from "./Line";
 import styles from "./Auto.module.css";
 
 type Block =
   | { kind: "single"; item: RenderedEvent }
-  | { kind: "votes"; items: RenderedEvent[] };
+  | { kind: "votes"; items: RenderedEvent[] }
+  | { kind: "host"; items: RenderedEvent[] };
 
 /** Partes da narrativa separadas por uma divisória discreta. */
 type Section = "talk" | "story" | "votes" | "reveal" | "approach";
@@ -31,6 +34,8 @@ const STICKY = new Set(["NARRATION", "BETRAYAL", "SECRET", "SHIELD"]);
 
 function sectionOf(block: Block, previous: Section | undefined): Section {
   if (block.kind === "votes") return "votes";
+  // Quem apresenta comenta o que acabou de acontecer: não abre outra parte.
+  if (block.kind === "host") return previous ?? "story";
   const kind = block.item.event.kind;
   if (kind === "PLAYER" || kind === "REACTION") return "talk";
   if (kind === "APPROACH") return "approach";
@@ -48,32 +53,22 @@ function Divider({ label }: Readonly<{ label: string }>) {
   );
 }
 
-/** Votos seguidos viram um bloco só (a votação); o resto fica na ordem em que aconteceu. */
+/** O que se junta num bloco só quando vem em seguida: os votos e as falas de quem apresenta. */
+const GROUPED: Partial<Record<SimulationEventRecord["kind"], "votes" | "host">> = {
+  VOTE: "votes",
+  HOST: "host",
+};
+
 function toBlocks(items: RenderedEvent[]): Block[] {
   const blocks: Block[] = [];
   for (const item of items) {
     const last = blocks.at(-1);
-    if (item.event.kind === "VOTE" && last?.kind === "votes")
-      last.items.push(item);
-    else if (item.event.kind === "VOTE")
-      blocks.push({ kind: "votes", items: [item] });
-    else blocks.push({ kind: "single", item });
+    const kind = GROUPED[item.event.kind];
+    if (!kind) blocks.push({ kind: "single", item });
+    else if (last?.kind === kind) last.items.push(item);
+    else blocks.push({ kind, items: [item] });
   }
   return blocks;
-}
-
-function Line({ parts }: Readonly<{ parts: ConversationPart[] }>) {
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.kind === "text" ? (
-          <Fragment key={i}>{part.text}</Fragment>
-        ) : (
-          <strong key={i}>{part.player.name}</strong>
-        ),
-      )}
-    </>
-  );
 }
 
 function Faces({
@@ -315,6 +310,9 @@ function choiceOf(parts: ConversationPart[]): string {
   return (after || text).replace(/.$/, "");
 }
 
+const firstOf = (block: Block): RenderedEvent =>
+  block.kind === "single" ? block.item : block.items[0];
+
 /** A narrativa de uma fase simulada, na ordem em que aconteceu (o X de quem saiu só aparece quando a saída é contada). */
 export function EventFeed({
   events,
@@ -332,15 +330,12 @@ export function EventFeed({
         const section = sectionOf(block, previous);
         const divider = previous !== undefined && section !== previous;
         previous = section;
-        const key = block.kind === "votes" ? `v${i}` : block.item.event.id;
         return (
-          <Fragment key={key}>
+          <Fragment key={block.kind === "votes" ? `v${i}` : firstOf(block).event.id}>
             {divider && <Divider label={SECTION_LABEL[section]} />}
-            {block.kind === "votes" ? (
-              <Votes items={block.items} />
-            ) : (
-              <Single item={block.item} />
-            )}
+            {block.kind === "votes" && <Votes items={block.items} />}
+            {block.kind === "host" && <HostSpeech items={block.items} />}
+            {block.kind === "single" && <Single item={block.item} />}
           </Fragment>
         );
       })}

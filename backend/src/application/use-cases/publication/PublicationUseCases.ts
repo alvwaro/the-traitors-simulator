@@ -14,7 +14,7 @@ import { DomainError } from '../../../domain/errors/DomainError';
 import { ForbiddenError } from '../../../shared/errors/AppError';
 import { requirePublication } from '../../services/libraryGuards';
 import { toPublicationOutputs } from '../../services/publicationOutput';
-import { importCast, importCharacters, importMembers } from '../../services/importSnapshot';
+import { importCast, importCharacters, importHost, importMembers } from '../../services/importSnapshot';
 import { setUpSeason } from '../../services/seasonSetup';
 import { toCastOutput } from '../../services/castOutput';
 
@@ -82,7 +82,8 @@ export class CopyPublicationUseCase implements IUseCase<CopyPublicationInput, Co
 
 /**
  * Copia uma temporada publicada inteira para a biblioteca: uma temporada nova, em preparação, com as mesmas
- * configurações (modo, missões, prêmio, moeda...) e o elenco publicado. Os personagens entram na biblioteca.
+ * configurações (modo, missões, prêmio, moeda, quem apresenta...) e o elenco publicado. Personagens e
+ * apresentador(a) entram na biblioteca.
  */
 export class CopySeasonUseCase implements IUseCase<CopySeasonInput, SeasonDetailsOutput> {
   constructor(private readonly uow: IUnitOfWork) {}
@@ -94,7 +95,8 @@ export class CopySeasonUseCase implements IUseCase<CopySeasonInput, SeasonDetail
       if (!settings) throw new DomainError('Só uma temporada publicada pode ser copiada como temporada');
       const ownerId = input.actor.id;
       const members = await importMembers(repos, ownerId, publication.snapshot);
-      return setUpSeason(repos, { ...settings, name: input.name ?? publication.name, ownerId, human: input.human }, members);
+      const host = await importHost(repos, ownerId, settings.host);
+      return setUpSeason(repos, { ...settings, name: input.name ?? publication.name, ownerId, human: input.human, host }, members);
     });
   }
 }

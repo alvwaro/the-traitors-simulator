@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { DayHistory, GameState, Phrase, Player, SeasonHistory } from '../../../domain/models';
 import { CastAsOfProvider } from '../auto/CastAsOf';
+import { HostProvider } from '../host/HostContext';
+import { manualHostEvents } from '../host/manualHost';
 
 export interface GameContextValue {
   seasonId: string;
@@ -32,13 +34,15 @@ export function GameProvider({ seasonId, state, history, phrases, refresh, child
   const value = useMemo<GameContextValue>(() => {
     const today = history.days.find((d) => d.day.number === state.day);
     const yesterday = history.days.find((d) => d.day.number === (state.day ?? 0) - 1);
+    // Na temporada manual, as falas de quem apresenta não ficam gravadas: entram aqui, na fase de agora.
+    const hosted = manualHostEvents(state, history);
     return {
       seasonId,
       state,
       history,
       phrases,
       playersById: new Map(history.players.map((p) => [p.id, p])),
-      today,
+      today: today && hosted.length ? { ...today, events: [...today.events, ...hosted] } : today,
       yesterday,
       refresh,
     };
@@ -46,7 +50,9 @@ export function GameProvider({ seasonId, state, history, phrases, refresh, child
 
   return (
     <GameContext.Provider value={value}>
-      <CastAsOfProvider history={history}>{children}</CastAsOfProvider>
+      <HostProvider host={state.season.host}>
+        <CastAsOfProvider history={history}>{children}</CastAsOfProvider>
+      </HostProvider>
     </GameContext.Provider>
   );
 }

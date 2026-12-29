@@ -153,9 +153,12 @@ export function isTalk(event: { kind: string }): boolean {
   return TALK_KINDS.includes(event.kind);
 }
 
-/** Um acontecimento da cena da fase: não é conversa do jogador, nem título de momento, nem alguém que entra antes da mesa. */
+/** O que abre um momento antes de a cena dele acontecer: o título, alguém que entra antes da mesa e quem apresenta. */
+const OPENING_KINDS: readonly string[] = [SimulationEventKind.MOMENT, SimulationEventKind.ENTRANCE, SimulationEventKind.HOST];
+
+/** Um acontecimento da cena da fase: não é conversa do jogador nem só a abertura do momento. */
 export function isScene(event: { kind: string }): boolean {
-  return !isTalk(event) && event.kind !== SimulationEventKind.MOMENT && event.kind !== SimulationEventKind.ENTRANCE;
+  return !isTalk(event) && !OPENING_KINDS.includes(event.kind);
 }
 
 /** As fases com dois momentos, na ordem. */

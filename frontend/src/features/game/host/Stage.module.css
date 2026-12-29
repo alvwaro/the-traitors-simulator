@@ -1,0 +1,139 @@
+/* as cenas de abertura: a imagem de ponta a ponta do painel e a legenda embaixo */
+.stage {
+  margin: 0 -2rem 1.5rem;
+  background: #0b0806;
+  border-block: 1px solid var(--border);
+}
+
+/* o quadro: formato de cinema (quadrado no celular), baixo o bastante para a legenda e o botão caberem na janela junto com ele */
+.picture {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 21 / 9;
+  max-height: max(20.5rem, calc(100dvh - 22.5rem));
+  container-type: size;
+  background: #0b0806;
+}
+
+/* a altura não muda de uma fala para outra: o botão de avançar fica parado */
+.subtitle {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 11rem;
+  padding: 0.8rem 2rem;
+  text-align: center;
+}
+
+.line {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  max-width: 56rem;
+  overflow-wrap: anywhere;
+}
+
+.speaker {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.action {
+  font-style: italic;
+  color: var(--text-muted);
+  text-wrap: balance;
+  animation: appear 0.7s both;
+}
+
+.speech {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(1.4rem, 1.05rem + 1.3vw, 1.95rem);
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--parchment);
+  text-wrap: balance;
+}
+
+.speech span {
+  animation: appear 0.6s both;
+}
+
+/* sem fala, a marcação de cena é a própria legenda */
+.alone .action {
+  max-width: 44rem;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(1.35rem, 1.05rem + 1.1vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.32;
+  color: var(--text);
+}
+
+.action strong,
+.speech strong {
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.tap .action,
+.tap .action strong {
+  color: #f08a7c;
+}
+
+.tap .action strong {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.secrecy {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
+.review {
+  padding: 0 2rem 1.2rem;
+  text-align: center;
+}
+
+.review > section {
+  margin-top: 1rem;
+  text-align: left;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .picture {
+    aspect-ratio: 1;
+    max-height: max(15rem, calc(100dvh - 33rem));
+  }
+
+  .subtitle {
+    align-content: start;
+    min-height: 15.5rem;
+    padding: 1.2rem 1.1rem 1rem;
+  }
+
+  .review {
+    padding-inline: 1.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action,
+  .speech span {
+    animation: none;
+  }
+}

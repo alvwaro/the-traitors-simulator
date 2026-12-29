@@ -12,6 +12,7 @@ import { CastsPage } from '../features/library/pages/CastsPage';
 import { CastPage } from '../features/library/pages/CastPage';
 import { BehaviorsPage } from '../features/library/pages/BehaviorsPage';
 import { CharactersPage } from '../features/library/pages/CharactersPage';
+import { HostsPage } from '../features/library/pages/HostsPage';
 import { PhrasesPage } from '../features/library/pages/PhrasesPage';
 import { NewSeasonPage } from '../features/seasons/pages/NewSeasonPage';
 import { SeasonPage } from '../features/seasons/pages/SeasonPage';
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
           { path: 'casts', element: <CastsPage /> },
           { path: 'casts/:castId', element: <CastPage /> },
           { path: 'personagens', element: <CharactersPage /> },
+          { path: 'apresentadores', element: <HostsPage /> },
           { path: 'comportamentos', element: <BehaviorsPage /> },
           { path: 'frases', element: <PhrasesPage /> },
         ],

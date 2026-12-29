@@ -8,6 +8,7 @@ const UNIQUE_VIOLATIONS: Record<string, string> = {
   players_season_character_uq: 'Esse personagem já está na temporada',
   characters_owner_name_uq: 'Você já tem um personagem salvo com esse nome',
   casts_owner_name_uq: 'Você já tem um cast salvo com esse nome',
+  hosts_owner_name_uq: 'Você já tem um(a) apresentador(a) com esse nome',
   users_username_uq: 'Esse nome de usuário já está em uso',
   phrases_phase_text_uq: 'Essa frase já está cadastrada',
   behaviors_name_uq: 'Já existe um comportamento com esse nome',

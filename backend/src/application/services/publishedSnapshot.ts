@@ -48,6 +48,9 @@ export async function seasonSnapshot(repos: Repositories, season: Season): Promi
 
 /** As configurações da temporada, que vão junto na publicação (o andamento do jogo não). */
 export function seasonSettings(season: Season): PublishedSeason {
-  const { mode, chaos, missionPool, plan, interactionLimit, currency, initialPrizePot, maxPrizePot, drama, showPhrases } = season.toJSON();
-  return { mode, chaos, missionPool, plan, interactionLimit, currency, initialPrizePot, maxPrizePot, drama, showPhrases };
+  const { mode, chaos, missionPool, plan, interactionLimit, currency, initialPrizePot, maxPrizePot, drama, showPhrases, host } = season.toJSON();
+  return {
+    mode, chaos, missionPool, plan, interactionLimit, currency, initialPrizePot, maxPrizePot, drama, showPhrases,
+    host: host && { name: host.name, imageUrl: host.imageUrl, persona: host.persona },
+  };
 }

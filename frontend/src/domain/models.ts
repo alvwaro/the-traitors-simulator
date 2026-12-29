@@ -2,6 +2,7 @@ import type {
   EndgameChoice,
   GamePhase,
   HumanAction,
+  HumanRole,
   MurderOutcome,
   PhrasePhase,
   PhraseTone,
@@ -14,12 +15,22 @@ import type {
   SeasonStatus,
   SimulationEventKind,
 } from './enums';
-import type { BehaviorEffects, CharacterStats, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
+import type { BehaviorEffects, CharacterStats, HostProfile, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
 
 // Tipos que o backend define igual (kernel compartilhado).
-export type { BehaviorEffects, CharacterStats, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
+export type { BehaviorEffects, CharacterStats, HostProfile, MissionEffect, MissionPool, PublicationArea, PublicationCountry, PublicationKind, RoomId, SeasonPlan, UserRole } from '@traitors/shared';
 
 // Formatos devolvidos pela API (datas chegam como string ISO).
+
+/** Quem apresenta uma temporada: a ficha da biblioteca como estava ao ser escolhida. */
+export interface SeasonHost extends HostProfile {
+  id: string;
+}
+
+/** Apresentador(a) da biblioteca. */
+export interface Host extends SeasonHost {
+  createdAt: string;
+}
 
 export interface CharacterPhoto {
   url: string;
@@ -126,6 +137,8 @@ export interface PublishedSeason {
   maxPrizePot: number | null;
   drama?: boolean;
   showPhrases?: boolean;
+  /** Quem apresenta (null: ninguém). */
+  host?: HostProfile | null;
 }
 
 /** Algo publicado numa área pública: sempre uma cópia do momento da publicação. */
@@ -180,6 +193,10 @@ export interface Season {
   showPhrases?: boolean;
   /** O banco de personagens: quem pode entrar no meio do jogo (Convidado Surpresa). */
   reserveIds?: string[];
+  /** Modo Jogador: o papel que o usuário pediu, ou o sorteio. */
+  humanRole?: HumanRole;
+  /** Quem apresenta a temporada (null: ninguém). */
+  host?: SeasonHost | null;
   status: SeasonStatus;
   currentDay: number | null;
   currentPhase: GamePhase | null;

@@ -5,6 +5,7 @@ import { Day, isEndgameDecided, Player, Season } from '../../../domain/entities'
 import { GamePhase, SeasonStatus, SimulationEventKind } from '../../../domain/enums';
 import { DomainError } from '../../../domain/errors/DomainError';
 import { gameRng, pausedAt, roomChatter, seededRng, SimulationEngine, SimulationFlags } from '../../../domain/simulation';
+import { hostOpening, presenterOf } from '../../services/hosting';
 import { goTo, openingOf, ROOM_MOMENTS, secondPart, WatchedMoment } from '../../services/moments';
 import { momentTitle, openMoment, phaseProgress, specialNow } from '../../services/progress';
 import { buildPlayerView, roomsNow } from '../../services/playerView';
@@ -109,6 +110,7 @@ export class SimulatePhaseUseCase implements IUseCase<SimulateInput, GameStateOu
       flags,
       humanId: state.players.find((p) => p.isHuman)?.id,
       dynamics: season.dynamics,
+      presenter: presenterOf(season),
     });
 
     if (watched && free) {
@@ -164,14 +166,15 @@ export class SimulatePhaseUseCase implements IUseCase<SimulateInput, GameStateOu
     if (phase === GamePhase.TRAITORS_MEETING && day.number === 1) engine.firstAlliances();
   }
 
-  /** O título da cena, nas fases com dois momentos (a chegada abre com a cena; as outras, com o momento livre). */
+  /** O título da cena, nas fases com dois momentos (a chegada abre com a cena; as outras, com o momento livre), e a fala de quem apresenta. */
   private async titleScene(repos: Repositories, season: Season, day: Day, phase: GamePhase, players: readonly Player[], engine: SimulationEngine): Promise<void> {
     const key = phase === GamePhase.ARRIVAL ? 'ARRIVAL' : secondPart(phase);
     if (!key) return;
     const human = players.find((p) => p.isHuman && p.isActive());
-    const title = momentTitle(key, !human || human.isTraitor(), day.number, specialNow(season, day.number, phase, players));
+    const special = specialNow(season, day.number, phase, players);
+    const title = momentTitle(key, !human || human.isTraitor(), day.number, special);
     const opened = (await repos.simulationEvents.findByDay(day.id)).some((e) => e.phase === phase && e.toJSON().kind === SimulationEventKind.MOMENT && e.toJSON().text === title.text);
-    if (!opened) engine.narrator.events.push(title);
+    if (!opened) engine.narrator.events.push(title, ...hostOpening(season, day.number, key, special, players));
   }
 
   /**

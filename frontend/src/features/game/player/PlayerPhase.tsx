@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { GamePhase } from '../../../domain/enums';
 import { isTalk, momentEventsOf } from '../../../domain/events';
 import { FREE_MOMENTS } from '../../../domain/moments';
+import { introLength, openingLength } from '../../../domain/opening';
 import { publicDeathIn, type SpecialMoment } from '../../../domain/special';
 import type { Player, PlayerNeed, PlayerView, RoundTableRecord, SimulationEventRecord } from '../../../domain/models';
 import { AutoPhase, PhaseResult } from '../auto/AutoPhase';
@@ -19,6 +20,7 @@ import { TowerPanel } from './panels/TowerPanel';
 import { FireOfTruthPanel, VotePanel } from './panels/VotePanels';
 import { DramaControls } from '../drama/DramaControls';
 import { storyPrefix, useDrama } from '../drama/DramaContext';
+import { OpeningStage } from '../host/OpeningStage';
 import type { OnResult } from './useDecision';
 import { RoleReveal, SpectatorBanner, YouCard } from './YouCard';
 import styles from './Player.module.css';
@@ -124,12 +126,15 @@ export function PlayerPhase() {
   const finalRounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
   // Na final, as suas conversas ficam na rodada em que aconteceram.
   const told = final ? events : story;
-  const shownStory = drama ? storyPrefix(told, drama.shown) : told;
+  // A cena de abertura fica no palco; na narrativa, só o que vem depois dela.
+  const shownStory = (drama ? storyPrefix(told, drama.shown) : told).slice(openingLength(told, phase));
+  // Quem apresenta abre o momento: a fala vem antes das conversas.
+  const intro = storyFirst || tableFirst ? 0 : introLength(shownStory);
   const storyFeed = (
     <>
       <StoryFeed
         phase={phase}
-        story={shownStory}
+        story={shownStory.slice(intro)}
         rounds={playing ? NO_ROUNDS : finalRounds}
         playersById={playersById}
         prompt={!simulated && talk.length === 0 && !me.need ? promptOf(phase, me, special) : undefined}
@@ -149,6 +154,7 @@ export function PlayerPhase() {
   return (
     <>
       <YouCard me={me} phase={phase} />
+      <OpeningStage />
 
       {phase === 'TRAITOR_SELECTION' && simulated && !playing && <RoleReveal me={me} playersById={playersById} />}
       {/* A parede de fotos (chegada e café) fica sempre no topo. */}
@@ -171,6 +177,7 @@ export function PlayerPhase() {
       )}
       {!storyFirst && !tableFirst && (
         <>
+          {intro > 0 && <EventFeed events={shownStory.slice(0, intro)} playersById={playersById} />}
           {conversation}
           {storyFeed}
           {decision}

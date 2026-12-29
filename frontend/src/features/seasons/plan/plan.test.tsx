@@ -40,7 +40,7 @@ describe('missões, poderes e dinâmicas de uma temporada em preparação', () =
   it('têm uma área só delas, fora das configurações; a temporada manual não tem', async () => {
     const view = await openSetup();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings.slice(0, 4)).toEqual(['Elenco', 'Trazer jogadores', 'Configurações da temporada', 'Missões, poderes e dinâmicas']);
+    expect(headings.slice(0, 5)).toEqual(['Elenco', 'Trazer jogadores', 'Apresentação', 'Configurações da temporada', 'Missões, poderes e dinâmicas']);
     const settings = screen.getByRole('heading', { name: 'Configurações da temporada' }).closest('section')!;
     expect(within(settings).queryByText(/Perdão|desistências|Escudo misterioso|Temporada do programa/i)).not.toBeInTheDocument();
     expect(names(await missions())).toEqual(program('US_S3').map((m) => m.name));

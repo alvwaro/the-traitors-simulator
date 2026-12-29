@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BehaviorService } from './api/BehaviorService';
 import { CastService } from './api/CastService';
 import { CharacterService } from './api/CharacterService';
+import { HostService } from './api/HostService';
 import { PhraseService } from './api/PhraseService';
 import { PublicationService } from './api/PublicationService';
 import type { IHttpClient } from './http/HttpClient';
@@ -62,6 +63,16 @@ describe('serviços REST da biblioteca', () => {
     await new BehaviorService(http).list();
     await new PhraseService(http).remove('p1');
     expect(calls).toEqual(['GET /characters {"search":"Ana"}', 'GET /phrases {"phase":"ARRIVAL"}', 'GET /behaviors', 'DELETE /phrases/p1']);
+  });
+
+  it('apresentadores: criar, editar, listar e remover', async () => {
+    const { calls, http } = recorder();
+    const hosts = new HostService(http);
+    await hosts.list();
+    await hosts.create({ name: 'Alan', persona: 'THEATRICAL' });
+    await hosts.update('h1', { persona: 'DEADPAN' });
+    await hosts.remove('h1');
+    expect(calls).toEqual(['GET /hosts', 'POST /hosts {"name":"Alan","persona":"THEATRICAL"}', 'PATCH /hosts/h1 {"persona":"DEADPAN"}', 'DELETE /hosts/h1']);
   });
 
   it('publicações: a vitrine, uma publicação inteira e o lugar escolhido ao publicar', async () => {

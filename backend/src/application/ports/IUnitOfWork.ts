@@ -1,6 +1,7 @@
 import {
   ICastRepository,
   ICharacterRepository,
+  IHostRepository,
   IDayRepository,
   IMissionRepository,
   IPhraseRepository,
@@ -33,6 +34,7 @@ export interface Repositories {
   winners: ISeasonWinnerRepository;
   characters: ICharacterRepository;
   casts: ICastRepository;
+  hosts: IHostRepository;
   phrases: IPhraseRepository;
   behaviors: IBehaviorRepository;
   relationships: IRelationshipRepository;

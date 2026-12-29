@@ -3,6 +3,7 @@ import { PortraitGrid } from '../../../components/player/PortraitGrid';
 import { eventsAsConversations, momentEventsOf } from '../../../domain/events';
 import type { GamePhase } from '../../../domain/enums';
 import { FREE_MOMENTS, momentOf } from '../../../domain/moments';
+import { openingLength } from '../../../domain/opening';
 import type { SpecialMoment } from '../../../domain/special';
 import { useGame } from '../context/GameContext';
 import { ArrivalPhase } from '../phases/ArrivalPhase';
@@ -14,6 +15,7 @@ import { MeetingResult } from '../phases/TraitorsMeetingPhase';
 import { useShareConversations } from '../story/StoryContext';
 import { DramaControls } from '../drama/DramaControls';
 import { storyPrefix, useDrama } from '../drama/DramaContext';
+import { OpeningStage } from '../host/OpeningStage';
 import { EndgameFeed } from './EndgameFeed';
 import { EventFeed } from './EventFeed';
 import sharedStyles from '../phases/shared/Shared.module.css';
@@ -56,7 +58,7 @@ export function AutoPhase() {
   // Momento livre: só as conversas (o resultado da fase é do próximo).
   const free = !!moment && FREE_MOMENTS.includes(moment.key);
   const simulated = useGame().state.phaseSimulated;
-  // Modo Jogador com drama (inclusive depois de sair do jogo): a história aparece aos poucos.
+  // Modo Jogador com drama (inclusive depois de sair do jogo) e as cenas de quem apresenta: a história aparece aos poucos.
   const drama = useDrama();
 
   const conversations = useMemo(
@@ -71,14 +73,16 @@ export function AutoPhase() {
   const playing = !!drama && !drama.done;
   const showResult = (phase !== 'BREAKFAST' || simulated) && !playing && !free;
   const finalRounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
-  const shown = drama ? storyPrefix(events, drama.shown) : events;
+  // A cena de abertura fica no palco; aqui, só o que vem depois dela.
+  const shown = (drama ? storyPrefix(events, drama.shown) : events).slice(openingLength(events, phase));
   return (
     <>
+      <OpeningStage />
       {showResult && <PhaseResult phase={phase} simulated={simulated} />}
       {!simulated && shown.length > 0 && <EventFeed events={shown} playersById={playersById} />}
       {!simulated && <p className={styles.prompt}>{promptOf(phase, free ? moment.key : null, state.special ?? null)}</p>}
       {simulated && phase === 'ENDGAME_ROUND_TABLE' && <EndgameFeed events={shown} rounds={playing ? [] : finalRounds} playersById={playersById} />}
-      {simulated && phase !== 'ENDGAME_ROUND_TABLE' && <EventFeed events={shown} playersById={playersById} />}
+      {simulated && phase !== 'ENDGAME_ROUND_TABLE' && shown.length > 0 && <EventFeed events={shown} playersById={playersById} />}
       {simulated && <DramaControls />}
     </>
   );

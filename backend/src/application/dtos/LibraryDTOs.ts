@@ -1,5 +1,5 @@
 import { BehaviorEffects, CastProps, CharacterPhoto, CharacterPhotoInput, CharacterProps, ParticipantProfileInput } from '../../domain/entities';
-import { PhrasePhase, PhraseTone } from '../../domain/enums';
+import { HostPersona, PhrasePhase, PhraseTone } from '../../domain/enums';
 import { CharacterStats } from '../../domain/repositories';
 import { RelationshipProps } from '../../domain/simulation/RelationshipMatrix';
 
@@ -91,6 +91,25 @@ export interface CastIdInput {
 
 export interface CastOutput extends CastProps {
   characters: CharacterProps[];
+}
+
+export interface CreateHostInput {
+  name: string;
+  /** Dono (quem está logado); vem da sessão, nunca do corpo da requisição. */
+  ownerId: string;
+  persona: HostPersona;
+  imageUrl?: string | null;
+}
+
+export interface UpdateHostInput {
+  hostId: string;
+  name?: string;
+  persona?: HostPersona;
+  imageUrl?: string | null;
+}
+
+export interface HostIdInput {
+  hostId: string;
 }
 
 export interface CreatePhraseInput {

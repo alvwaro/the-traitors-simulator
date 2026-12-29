@@ -6,6 +6,7 @@ export * from './alliances';
 export * from './decisions';
 export * from './standings';
 export * from './narration';
+export * from './presenter';
 export * from './social';
 export * from './SimulationEngine';
 export * from './missions/MissionContext';

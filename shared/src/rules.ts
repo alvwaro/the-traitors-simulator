@@ -1,6 +1,11 @@
 /** Mínimo de jogadores para iniciar (ao menos 1 traidor e 2 fiéis). */
 export const MIN_PLAYERS_TO_START = 3;
 
+/** Temporadas simuladas: quantos Traidores a mesa escolhe no primeiro dia, para este elenco (1 a cada 7, de 1 a 4). */
+export function originalTraitors(players: number): number {
+  return Math.max(1, Math.min(4, Math.round(players / 7), players - 1));
+}
+
 /** A final pode ser iniciada quando restam esta quantidade de jogadores ou menos. */
 export const ENDGAME_MAX_ACTIVE_PLAYERS = 6;
 

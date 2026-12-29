@@ -9,6 +9,7 @@ import { useImageAvailable } from '../../../hooks/useImageAvailable';
 import type { PlayerRole } from '../../../domain/enums';
 import type { Player } from '../../../domain/models';
 import { cx } from '../../../lib/cx';
+import { ovalPoints } from '../../../lib/oval';
 import { formatMoney } from '../../../lib/format';
 import type { Conversation } from '../../../domain/phrases';
 import { ChestsScene } from './ChestsScene';
@@ -79,28 +80,6 @@ function HiddenFace() {
 
 /** Uma entrada por escudo escondido, para desenhar os "?" depois dos retratos. */
 const hiddenSlots = (count = 0) => Array.from({ length: count }, (_, i) => `hidden-${i}`);
-
-/** `count` pontos igualmente espaçados pelo contorno da oval, começando no topo. */
-function ovalPoints(count: number, cx: number, cy: number, rx: number, ry: number) {
-  const STEPS = 720;
-  const at = (k: number) => {
-    const t = -Math.PI / 2 + (2 * Math.PI * k) / STEPS;
-    return { x: cx + rx * Math.cos(t), y: cy + ry * Math.sin(t) };
-  };
-  const lengths = [0];
-  for (let k = 1; k <= STEPS; k++) {
-    const a = at(k - 1);
-    const b = at(k);
-    lengths.push(lengths[k - 1] + Math.hypot(b.x - a.x, b.y - a.y));
-  }
-  const perimeter = lengths[STEPS];
-  let k = 0;
-  return Array.from({ length: count }, (_, i) => {
-    const target = (perimeter * i) / count;
-    while (lengths[k + 1] < target) k++;
-    return at(k);
-  });
-}
 
 /**
  * Posição de cada cadeira numa oval em volta da mesa e o maior tamanho de retrato

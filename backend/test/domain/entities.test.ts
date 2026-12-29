@@ -4,6 +4,7 @@ import {
   Cast,
   Character,
   DayPhase,
+  Host,
   Mission,
   Phrase,
   placeFor,
@@ -20,7 +21,7 @@ import {
   normalizeMissionPool,
 } from '../../src/domain/entities';
 import { planFrom, UserRole } from '@traitors/shared';
-import { EndgameChoice, GamePhase, PhrasePhase, PhraseTone, PlayerRole, PlayerStatus, PrizeTransactionType, RoundTableKind, SeasonMode } from '../../src/domain/enums';
+import { EndgameChoice, GamePhase, HostPersona, HumanRole, PhrasePhase, PhraseTone, PlayerRole, PlayerStatus, PrizeTransactionType, RoundTableKind, SeasonMode } from '../../src/domain/enums';
 import { PhaseFlowPolicy, WinnerPolicy } from '../../src/domain/services';
 import { ensureBanishedMatchesVotes } from '../../src/application/services/roundTableVotes';
 
@@ -48,6 +49,17 @@ describe('regras das entidades', () => {
     season.configureDisplay({ drama: true, showPhrases: false });
     expect(season.showPhrases).toBe(false);
     season.configureDisplay({});
+    // Quem apresenta também pode entrar ou sair no meio; o papel do jogador, não.
+    const host = Host.create({ name: ' Milady ', ownerId: 'u1', persona: HostPersona.DEADPAN });
+    season.linkHost(host.onAir());
+    host.rename('Outra');
+    host.changePersona(HostPersona.THEATRICAL);
+    expect(season.host).toEqual({ id: host.id, name: 'Milady', imageUrl: null, persona: 'DEADPAN' });
+    expect(() => host.rename(' ')).toThrow();
+    season.linkHost(null);
+    expect(season.host).toBeNull();
+    season.configureSimulation({ humanRole: HumanRole.RANDOM });
+    expect(() => season.configureSimulation({ humanRole: HumanRole.TRAITOR })).toThrow();
     expect(season.toJSON()).toMatchObject({ drama: true, showPhrases: false });
     season.moveTo(2, GamePhase.BREAKFAST);
     season.startEndgame();

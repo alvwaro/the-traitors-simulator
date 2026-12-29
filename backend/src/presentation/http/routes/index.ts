@@ -30,6 +30,7 @@ export function buildRouter(handlers: Handlers, access: AccessGuards): Router {
     season: access.season(),
     cast: access.cast(),
     character: access.character(),
+    host: access.host(),
   };
   const limits: Record<RateLimitGroup, RequestHandler> = {
     auth: rateLimit(RATE_LIMITS.auth),

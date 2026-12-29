@@ -8,6 +8,7 @@ import { seasonStatusLabel } from '../../../domain/labels';
 import { useResource } from '../../../hooks/useResource';
 import { formatMoney } from '../../../lib/format';
 import { CastAsOfProvider } from '../../game/auto/CastAsOf';
+import { HostProvider } from '../../game/host/HostContext';
 import { DayChronicle } from '../components/DayChronicle';
 import styles from '../components/Chronicle.module.css';
 
@@ -47,11 +48,13 @@ export function HistoryPage() {
         {days.length === 0 ? (
           <EmptyState title="Nada foi registrado ainda" />
         ) : (
-          <CastAsOfProvider history={history.data}>
-            {days.map((day) => (
-              <DayChronicle key={day.day.id} day={day} playersById={playersById} currency={season.currency} />
-            ))}
-          </CastAsOfProvider>
+          <HostProvider host={season.host}>
+            <CastAsOfProvider history={history.data}>
+              {days.map((day) => (
+                <DayChronicle key={day.day.id} day={day} playersById={playersById} currency={season.currency} />
+              ))}
+            </CastAsOfProvider>
+          </HostProvider>
         )}
 
         {prizeTransactions.length > 0 && (

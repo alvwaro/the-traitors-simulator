@@ -11,11 +11,12 @@ import { EmptyState, ErrorState, Loading } from '../../../components/ui/States';
 import { useAction } from '../../../hooks/useAction';
 import { useResource } from '../../../hooks/useResource';
 import type { CreateSeasonInput } from '../../../services/api/SeasonService';
-import type { SeasonMode } from '../../../domain/enums';
+import type { HumanRole, SeasonMode } from '../../../domain/enums';
+import { HostPanel } from '../../hosts/HostPanel';
 import { ModePicker } from '../components/ModePicker';
 import { ChaosField, DEFAULT_DISPLAY, DisplayFields, type DisplayDraft } from '../components/SimulationFields';
 import { LibraryPicker } from '../components/LibraryPicker';
-import { PlayerFields, type PlayerDraft } from '../components/PlayerFields';
+import { PlayerFields, RoleField, type PlayerDraft } from '../components/PlayerFields';
 import { PrizeFields, type PrizeDraft } from '../components/PrizeFields';
 import { isPlayable, programPlan, type PlanDraft } from '../plan/planDraft';
 import { PlanPanel } from '../plan/PlanPanel';
@@ -40,6 +41,8 @@ export function NewSeasonPage() {
   const [chaos, setChaos] = useState(0);
   const [plan, setPlan] = useState<PlanDraft>(() => programPlan('US_S3'));
   const [me, setMe] = useState<PlayerDraft>({ name: '', imageUrl: '', interactionLimit: 3 });
+  const [role, setRole] = useState<HumanRole>('RANDOM');
+  const [hostId, setHostId] = useState<string | null>(null);
   const [display, setDisplay] = useState<DisplayDraft>(DEFAULT_DISPLAY);
   const [reserveIds, setReserveIds] = useState<string[]>([]);
   const [showExtras, setShowExtras] = useState(false);
@@ -71,7 +74,8 @@ export function NewSeasonPage() {
             drama: mode === 'PLAYER' && display.drama,
           }
         : {}),
-      ...(mode === 'PLAYER' ? { interactionLimit: me.interactionLimit, human: { name: me.name.trim(), imageUrl: me.imageUrl.trim() || null } } : {}),
+      hostId,
+      ...(mode === 'PLAYER' ? { interactionLimit: me.interactionLimit, humanRole: role, human: { name: me.name.trim(), imageUrl: me.imageUrl.trim() || null } } : {}),
       currency: prize.currency,
       initialPrizePot: Number(prize.initialPrizePot || 0),
       maxPrizePot: prize.maxPrizePot ? Number(prize.maxPrizePot) : null,
@@ -134,10 +138,13 @@ export function NewSeasonPage() {
           />
         )}
 
+        <HostPanel value={hostId} onChange={setHostId} />
+
         <Panel title="Configurações da temporada">
           <div className={styles.formStack}>
             <Field label="Nome">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} placeholder="Ex.: Temporada I" />}</Field>
             <ModePicker value={mode} onChange={setMode} />
+            {mode === 'PLAYER' && <RoleField value={role} onChange={setRole} players={total} />}
             {mode !== 'MANUAL' && (
               <div className={styles.options}>
                 {mode === 'PLAYER' && <PlayerFields value={me} onChange={setMe} />}

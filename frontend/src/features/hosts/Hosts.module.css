@@ -1,0 +1,150 @@
+/* ---------- a ficha ---------- */
+.fields {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.3rem;
+  align-items: start;
+}
+
+.identityFields {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.inspiration {
+  color: var(--gold);
+}
+
+/* a amostra: a fala como aparece no jogo */
+.sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.2rem;
+  background: var(--bg);
+  border-left: 3px solid var(--gold);
+}
+
+.sample .quote {
+  flex: 1 1 18rem;
+}
+
+.quote {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.3rem;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--parchment);
+}
+
+/* ---------- a lista ---------- */
+.intro {
+  max-width: 70ch;
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.2rem;
+  align-items: start;
+  padding: 1.2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.cardBody {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-size: 1.2rem;
+}
+
+.persona {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.card .quote {
+  margin-top: 0.35rem;
+  font-size: 1.15rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+/* ---------- atalhos e a escolha na temporada ---------- */
+.suggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.8rem;
+}
+
+.suggestionsLabel {
+  color: var(--text-muted);
+}
+
+.picker {
+  display: grid;
+  gap: 1rem;
+}
+
+/* no lugar do retrato, em "sem apresentador(a)" */
+.nobody {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 76px;
+  aspect-ratio: 1;
+  font-family: 'Cinzel', serif;
+  font-size: 1.6rem;
+  color: var(--text-faint);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 480px) {
+  .identity,
+  .card {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .identityFields {
+    width: 100%;
+  }
+}

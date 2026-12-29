@@ -16,7 +16,7 @@ const OPTIONS: { value: SeasonMode; title: string; text: string }[] = [
   {
     value: 'PLAYER',
     title: 'Jogador',
-    text: 'Você entra no castelo: conversa, vota e pode ser sorteado(a) traidor(a). Só vê o que um participante veria.',
+    text: 'Você entra no castelo: conversa e vota como Fiel ou Traidor(a), à sua escolha ou por sorteio. Só vê o que um participante veria.',
   },
 ];
 
