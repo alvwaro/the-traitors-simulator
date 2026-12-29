@@ -98,8 +98,8 @@ export function visibleEvents(events: readonly SimulationEventProps[], viewer: V
   return events.filter((e) => {
     if (e.isPrivate && !e.playerIds.includes(me)) return false;
     if (viewer.humanIsTraitor || isTalk(e) || e.kind === SimulationEventKind.MOMENT) return true;
-    // O jantar do veneno é à vista de todos (o que é segredo nele tem outro tipo).
-    if (e.kind === SimulationEventKind.DINNER) return true;
+    // O jantar do veneno é à vista de todos (o que é segredo nele tem outro tipo), e quem apresenta fala para quem está ali.
+    if (e.kind === SimulationEventKind.DINNER || e.kind === SimulationEventKind.HOST) return true;
     // Da noite, o fiel vê o convite dirigido a ele e o jantar do Vidente de que participou.
     if (e.phase === GamePhase.TRAITORS_MEETING) return (e.kind === SimulationEventKind.RECRUITMENT && protagonist(e)) || (!!e.isPrivate && e.kind !== SimulationEventKind.SECRET);
     if (SECRET_KINDS.includes(e.kind)) return protagonist(e);

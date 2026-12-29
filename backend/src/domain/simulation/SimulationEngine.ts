@@ -1,5 +1,23 @@
-import { chestColor, countVotes, dynamicsFrom, leadersOf, openChests, revoteVoters, tally, type ChestLike, type SeasonDynamics } from '@traitors/shared';
-import { EndgameChoice, GamePhase, PhrasePhase, PhraseTone, PlayerRole, ShieldReveal, SimulationEventKind } from '../enums';
+import {
+  arrivalScene,
+  chestColor,
+  countVotes,
+  dynamicsFrom,
+  gatesOpen,
+  hostRemark,
+  leadersOf,
+  openChests,
+  originalTraitors,
+  revoteVoters,
+  selectionScene,
+  SHOULDER_TAP,
+  tally,
+  type ChestLike,
+  type HostLine,
+  type HostMoment,
+  type SeasonDynamics,
+} from '@traitors/shared';
+import { EndgameChoice, GamePhase, HumanRole, PhrasePhase, PhraseTone, PlayerRole, ShieldReveal, SimulationEventKind } from '../enums';
 import { AllianceBook, AllianceGroup } from './alliances';
 import { ApproachMoment, approachHuman, LastTable } from './approaches';
 import { surprises } from './chaos';
@@ -19,8 +37,9 @@ import { DinnerOutcome, hostDinner } from './missions/dinner';
 import { lightTheCircle } from './missions/fireCircle';
 import { MissionContext, MissionDefinition, MissionFacts, MissionOutcome, MissionPause, MissionQuestion } from './missions/MissionContext';
 import { DialogueScene, NarratedEvent, Narrator, PhraseTemplate } from './narration';
+import { hostEvent, Presenter } from './presenter';
 import { RelationshipMatrix } from './RelationshipMatrix';
-import { chance, clamp, pickOne, Rng, shuffle, softmaxPick, weightedPick } from './random';
+import { chance, clamp, pickOne, Rng, seededRng, shuffle, softmaxPick, weightedPick } from './random';
 import { Social } from './social';
 import { coolKindness, HumanMemory } from './humanActions';
 import { isTraitor, SimPlayer } from './traits';
@@ -317,6 +336,8 @@ export interface EngineOptions {
   humanId?: string;
   /** As dinâmicas da temporada: o que não está aqui não acontece (padrão: as da 3ª temporada americana). */
   dynamics?: SeasonDynamics;
+  /** Quem apresenta (sem isto, a narrativa segue sem apresentador). */
+  presenter?: Presenter;
 }
 
 /**
@@ -336,6 +357,7 @@ export class SimulationEngine {
   private readonly day: number;
   private readonly humanId?: string;
   private readonly dynamics: SeasonDynamics;
+  private readonly presenter?: Presenter;
   private active: SimPlayer[];
   /** O que cada um disse na mesa desta votação: quem fala -> (alvo -> peso no voto). */
   private readonly stances = new Map<string, Map<string, number>>();
@@ -350,6 +372,7 @@ export class SimulationEngine {
     this.flags = options.flags ?? {};
     this.humanId = options.humanId;
     this.dynamics = options.dynamics ?? dynamicsFrom('US_S3');
+    this.presenter = options.presenter;
     this.byId = new Map(options.everyone.map((p) => [p.id, p]));
     this.active = options.everyone.filter((p) => options.activeIds.includes(p.id));
     this.narrator = new Narrator(options.rng, options.phrases, this.chaos);
@@ -408,6 +431,16 @@ export class SimulationEngine {
     this.narrator.line(kind, text, players, tone);
   }
 
+  /** Quem apresenta entra em cena. */
+  private present(...lines: HostLine[]): void {
+    this.narrator.events.push(...lines.map(hostEvent));
+  }
+
+  /** Uma fala de quem apresenta sobre o que acabou de acontecer (sem apresentador, nada). `round`: as rodadas da final. */
+  private remark(moment: HostMoment, { victim, round = 0 }: { victim?: SimPlayer; round?: number } = {}): void {
+    if (this.presenter) this.present(hostRemark({ ...this.presenter, moment, turn: this.day + round, victimId: victim?.id, count: this.active.length }));
+  }
+
   private remove(playerId: string): void {
     this.active = this.active.filter((p) => p.id !== playerId);
     this.alliances.removePlayer(playerId);
@@ -416,7 +449,12 @@ export class SimulationEngine {
   // ------------------------------------------------------------------ fases
 
   arrival(): void {
-    this.say(SimulationEventKind.NARRATION, `Os portões do castelo se abrem. ${this.active.length} desconhecidos chegam às Highlands, cada um escondendo as próprias intenções.`);
+    this.say(SimulationEventKind.NARRATION, gatesOpen(this.active.length));
+    if (this.presenter) {
+      // Quem se adianta e quem se esconde saem do jeito de cada um (entre iguais, a ordem é da temporada).
+      const outgoing = shuffle(seededRng(`${this.presenter.seed}:elenco`), this.active).sort((a, b) => b.traits.sociability - a.traits.sociability);
+      this.present(...arrivalScene({ ...this.presenter, playerIds: outgoing.map((p) => p.id), humanId: this.humanId }));
+    }
     const ids = this.active.map((p) => p.id);
     const [star] = [...this.active].sort((a, b) => this.matrix.toward(b.id, ids).liking - this.matrix.toward(a.id, ids).liking);
     const [lightning] = [...this.active].sort((a, b) => this.matrix.toward(b.id, ids).hatred - this.matrix.toward(a.id, ids).hatred);
@@ -464,24 +502,57 @@ export class SimulationEngine {
     say('{user} se senta e já vota esta noite.', [guest]);
   }
 
-  /** Escolhe os traidores originais (os dissimulados têm mais chance; com loucura, qualquer um). */
-  selectTraitors(): string[] {
-    const count = Math.max(1, Math.min(4, Math.round(this.active.length / 7), this.active.length - 1));
-    const pool = [...this.active];
-    const traitors: SimPlayer[] = [];
+  /** Escolhe os traidores originais. `role`: o papel que o jogador do usuário pediu (ou o sorteio). */
+  selectTraitors(role: HumanRole = HumanRole.RANDOM): string[] {
+    const traitors = this.drawTraitors(originalTraitors(this.active.length), role);
+    for (const p of this.active) p.role = traitors.includes(p) ? PlayerRole.TRAITOR : PlayerRole.FAITHFUL;
+    this.tellSelection(traitors);
+    this.social.bondTraitors(traitors);
+    return traitors.map((t) => t.id);
+  }
+
+  /**
+   * Os dissimulados têm mais chance (com loucura, qualquer um). O jogador do usuário é decidido antes e à parte: o papel
+   * que ele pediu ou, no sorteio, a mesma chance de qualquer cadeira à mesa.
+   */
+  private drawTraitors(count: number, role: HumanRole): SimPlayer[] {
+    const human = this.active.find((p) => this.isHuman(p));
+    const tapped = role === HumanRole.RANDOM ? !!human && chance(this.rng, count / this.active.length) : role === HumanRole.TRAITOR;
+    const traitors = human && tapped ? [human] : [];
+    const pool = [...this.npcs];
     const wild = surprises(this.rng, this.chaos);
     while (traitors.length < count && pool.length) {
       const chosen = weightedPick(this.rng, pool, (p) => (wild ? 1 : 1 + p.traits.deception / 35))!;
       pool.splice(pool.indexOf(chosen), 1);
       traitors.push(chosen);
     }
-    for (const p of this.active) p.role = traitors.includes(p) ? PlayerRole.TRAITOR : PlayerRole.FAITHFUL;
+    return traitors;
+  }
 
-    this.say(SimulationEventKind.NARRATION, 'À meia-noite, todos se sentam em círculo, de olhos vendados. Um toque no ombro muda tudo.');
-    for (const t of traitors) this.say(SimulationEventKind.SECRET, 'Um toque no ombro: {user} agora é Traidor(a).', [t]);
+  /** O toque no ombro. Com apresentador(a), a cena inteira: as vendas, os passos em volta da mesa e o depois. */
+  private tellSelection(traitors: readonly SimPlayer[]): void {
+    const human = this.active.find((p) => this.isHuman(p));
+    // De olhos vendados, o jogador só sabe do próprio ombro; quem assiste vê todos.
+    const tap = (t: SimPlayer) => this.narrator.line(SimulationEventKind.SECRET, SHOULDER_TAP, [t], null, !!this.presenter && !!human);
+    if (this.presenter) {
+      const { before, steps, pause, passed, after } = selectionScene({ ...this.presenter, playerIds: this.active.map((p) => p.id), humanId: human?.id });
+      const others = traitors.filter((t) => t !== human);
+      this.present(...before);
+      for (const [turn, step] of steps.entries()) {
+        this.present(step);
+        if (human && turn === 1) {
+          this.present(...pause);
+          if (traitors.includes(human)) tap(human);
+          else this.present(...passed);
+        }
+        others.filter((_, i) => i % steps.length === turn).forEach(tap);
+      }
+      this.present(...after);
+    } else {
+      this.say(SimulationEventKind.NARRATION, 'À meia-noite, todos se sentam em círculo, de olhos vendados. Um toque no ombro muda tudo.');
+      traitors.forEach(tap);
+    }
     if (traitors.length > 1) this.say(SimulationEventKind.SECRET, `Na torre, ${tokenList(traitors.length)} se reconhecem sob os capuzes.`, traitors);
-    this.social.bondTraitors(traitors);
-    return traitors.map((t) => t.id);
   }
 
   /**
@@ -504,7 +575,9 @@ export class SimulationEngine {
       this.arrivals(victim, saved);
     }
 
+    let morning: HostMoment = victim ? 'MURDER' : 'NO_MURDER';
     if (coffins && victim) {
+      morning = 'COFFINS';
       this.social.murderAftermath(victim);
     } else if (victim && poisoned) {
       this.say(SimulationEventKind.MURDER, 'A porta não abre mais. {user} bebeu da taça envenenada ontem e não acordou.', [victim]);
@@ -513,6 +586,7 @@ export class SimulationEngine {
       this.say(SimulationEventKind.MURDER, 'A porta não abre mais. {user} não vem: foi assassinado(a) pelos Traidores.', [victim]);
       this.social.murderAftermath(victim);
     } else if (isFuneralDay(this.flags, this.day)) {
+      morning = 'POISON';
       this.poisonNews();
     } else if (saved && this.humanId) {
       this.say(SimulationEventKind.NARRATION, 'Todos desceram. Ninguém morreu esta noite... e isso assusta mais do que um corpo.');
@@ -522,6 +596,8 @@ export class SimulationEngine {
     } else {
       this.say(SimulationEventKind.NARRATION, 'Todos desceram. Ninguém morreu esta noite... e isso assusta mais do que um corpo.');
     }
+    // Uma fala por manhã: no último dia, ela fica para o anúncio da reta final.
+    if (!options.final) this.remark(morning, { victim });
     for (const id of news.recruitedIds ?? []) {
       const p = this.byId.get(id);
       if (p) this.say(SimulationEventKind.SECRET, '{user} desce para o café carregando um segredo: agora é Traidor(a).', [p]);
@@ -542,6 +618,7 @@ export class SimulationEngine {
         SimulationEventKind.NARRATION,
         `Restam ${this.active.length}. Começa a reta final: acabaram os assassinatos, e quem for banido(a) daqui em diante sai sem revelar o papel. Depois da última mesa redonda, o Fogo da Verdade decide se o jogo acaba.`,
       );
+      this.remark('FINAL_DAY');
     }
     this.revealSecretBond();
     // Depois, as conversas de canto.
@@ -1061,6 +1138,7 @@ export class SimulationEngine {
       }
       if (isFinalTableRound(round, this.active.length)) {
         this.say(SimulationEventKind.NARRATION, `A última mesa redonda. Restam ${this.active.length}. Hoje alguém sai, e sai levando o segredo: não haverá revelação.`);
+        this.remark('LAST_TABLE', { round });
         this.stances.clear();
         this.rememberLastVote();
         this.talk(PhrasePhase.ROUND_TABLE, this.lines(2), ROUND_TABLE_TONES);
@@ -1076,6 +1154,7 @@ export class SimulationEngine {
         SimulationEventKind.NARRATION,
         `O Fogo da Verdade. Restam ${this.active.length}. Cada um joga a sua escolha nas chamas: encerrar o jogo ou banir mais alguém. Para acabar, todos precisam concordar.`,
       );
+      this.remark('FIRE', { round });
       this.stances.clear();
       this.talk(PhrasePhase.ENDGAME, 2, ENDGAME_TONES);
 
@@ -1130,6 +1209,7 @@ export class SimulationEngine {
 
   /** Fim do jogo: os finalistas mostram quem são, e os banidos da reta final têm o papel revelado. */
   private finalReveal(): void {
+    this.remark('VERDICT');
     for (const p of this.active) {
       this.say(SimulationEventKind.REVEAL, isTraitor(p) ? '{user} revela: "Eu sou Traidor(a)."' : '{user} revela: "Eu sou Fiel."', [p]);
     }
@@ -1144,6 +1224,7 @@ export class SimulationEngine {
       outcome = `${who} ao fim sem ser descoberto(a): o prêmio inteiro vai para a torre.`;
     }
     this.say(SimulationEventKind.NARRATION, outcome);
+    this.remark(traitors.length ? 'TRAITORS_WIN' : 'FAITHFUL_WIN');
   }
 
   /**

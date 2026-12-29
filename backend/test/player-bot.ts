@@ -143,7 +143,8 @@ export async function playAsHuman(agent: Agent, id: string, seed: number, option
       const others = s.activePlayers.filter((p) => p.id !== me.playerId && (!here || here.has(p.id)));
       const action = pick(me.allowedActions);
       const target = pick(me.towerTalk ? others.filter((p) => me.fellowTraitorIds.includes(p.id)) : others);
-      const subjects = others.filter((p) => p.id !== target?.id);
+      // O assunto pode ser qualquer pessoa do castelo, mesmo de outro cômodo (na torre, só um Fiel).
+      const subjects = s.activePlayers.filter((p) => p.id !== me.playerId && p.id !== target?.id && !(me.towerTalk && me.fellowTraitorIds.includes(p.id)));
       if (target) {
         const subjectId = SUBJECT_ACTIONS.includes(action as never) && subjects.length ? pick(subjects).id : undefined;
         ok(await agent.post(`/api/seasons/${id}/interactions`).send({ targetId: target.id, action, subjectId }));

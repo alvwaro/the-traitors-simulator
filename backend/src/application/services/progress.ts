@@ -2,6 +2,7 @@ import { Day, Player, Season } from '../../domain/entities';
 import { GamePhase, SimulationEventKind } from '../../domain/enums';
 import { gameRng, isArrivalDay, pickOne, SimulationEngine, SimulationFlags, SpecialMoment, specialMoment } from '../../domain/simulation';
 import { Repositories } from '../ports/IUnitOfWork';
+import { hostOpening } from './hosting';
 import { isScene, momentLabel, MomentKey, WatchedMoment, watchedMoment } from './moments';
 import { activeSim, appendPhaseEvents, ensureRelationships } from './simulation';
 
@@ -31,11 +32,14 @@ export function momentTitle(key: MomentKey, traitor: boolean, day: number, speci
   return { kind: SimulationEventKind.MOMENT, tone: null, text: momentLabel(key, traitor, day, special), playerIds: [] };
 }
 
-/** Abre um momento: o título na narrativa e, na mesa redonda, quem chega ao castelo hoje (Convidado Surpresa). */
+/** Abre um momento: o título na narrativa, quem chega ao castelo hoje (na mesa redonda, o Convidado Surpresa) e a fala de quem apresenta. */
 export async function openMoment(repos: Repositories, season: Season, day: Day, phase: GamePhase, key: MomentKey, traitor = true): Promise<void> {
   const players = await repos.players.findBySeason(season.id);
-  await appendPhaseEvents(repos, { seasonId: season.id, dayId: day.id, phase }, [momentTitle(key, traitor, day.number, specialNow(season, day.number, phase, players))]);
+  const special = specialNow(season, day.number, phase, players);
+  const moment = { seasonId: season.id, dayId: day.id, phase };
+  await appendPhaseEvents(repos, moment, [momentTitle(key, traitor, day.number, special)]);
   if (key === 'TABLE') await welcomeGuest(repos, season, day, players);
+  await appendPhaseEvents(repos, moment, hostOpening(season, day.number, key, special, players));
 }
 
 /** Convidado Surpresa: alguém do banco de personagens entra no jogo, como Fiel, antes de a mesa redonda começar. */

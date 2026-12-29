@@ -61,7 +61,7 @@ export class ArrivalSimulation implements PhaseSimulation {
 export class TraitorSelectionSimulation implements PhaseSimulation {
   readonly phase = GamePhase.TRAITOR_SELECTION;
   async run({ engine, recorders, repos, season }: PhaseContext): Promise<void> {
-    await recorders.selectTraitors.record(repos, { seasonId: season.id, traitorIds: engine.selectTraitors() });
+    await recorders.selectTraitors.record(repos, { seasonId: season.id, traitorIds: engine.selectTraitors(season.humanRole) });
   }
 }
 
