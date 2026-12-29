@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { dynamicsInMode, MISSION_POOLS, MissionPool, planFrom, rebasePlan, samePlan, SeasonDynamics, SeasonPlan } from '@traitors/shared';
-import { GamePhase, SeasonMode, SeasonStatus } from '../enums';
+import { GamePhase, HumanRole, SeasonMode, SeasonStatus } from '../enums';
 import { DomainError } from '../errors/DomainError';
+import { SeasonHost } from './Host';
 import { changePlan, PlanChanges } from './SeasonPlan';
 import { MAX_RESERVES } from '../rules';
 import { requiredText, uniqueIds } from './values';
@@ -25,6 +26,8 @@ export interface SimulationSettings {
   plan?: PlanChanges;
   /** Modo Jogador: quantas conversas o usuário pode ter em cada momento. */
   interactionLimit?: number;
+  /** Modo Jogador: o papel do usuário na escolha dos Traidores. */
+  humanRole?: HumanRole;
 }
 
 /** Como a simulação é mostrada: pode mudar a qualquer momento (não muda o jogo). */
@@ -45,10 +48,14 @@ export interface SeasonProps {
   /** O roteiro: as missões, uma a uma, e as dinâmicas (poderes, reviravoltas e acontecimentos). */
   plan: SeasonPlan;
   interactionLimit: number;
+  /** Modo Jogador: Fiel, Traidor(a) ou o que o sorteio decidir. */
+  humanRole: HumanRole;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama: boolean;
   /** Mostrar as falas da biblioteca de frases. */
   showPhrases: boolean;
+  /** Quem apresenta a temporada (null: a narrativa segue sem apresentador). */
+  host: SeasonHost | null;
   /** O banco de personagens (da biblioteca): de onde sai quem entra no meio do jogo (dinâmica Convidado Surpresa). */
   reserveIds: string[];
   /** Memória da simulação automática entre fases (reviravoltas já usadas etc.). */
@@ -76,7 +83,7 @@ export interface PrizeSettings {
 export class Season {
   constructor(private readonly props: SeasonProps) {}
 
-  static create(input: { name: string; ownerId: string; castId?: string | null; mode?: SeasonMode; reserveIds?: readonly string[] } & PrizeSettings & SimulationSettings & DisplaySettings): Season {
+  static create(input: { name: string; ownerId: string; castId?: string | null; mode?: SeasonMode; reserveIds?: readonly string[]; host?: SeasonHost | null } & PrizeSettings & SimulationSettings & DisplaySettings): Season {
     const season = new Season({
       id: randomUUID(),
       name: '',
@@ -86,8 +93,10 @@ export class Season {
       missionPool: 'US_S3',
       plan: planFrom('US_S3'),
       interactionLimit: 3,
+      humanRole: HumanRole.RANDOM,
       drama: false,
       showPhrases: true,
+      host: input.host ?? null,
       reserveIds: [],
       simState: {},
       status: SeasonStatus.SETUP,
@@ -120,7 +129,9 @@ export class Season {
   /** As dinâmicas que valem nesta temporada, cada uma com os seus ajustes (as desligadas não aparecem). */
   get dynamics(): SeasonDynamics { return dynamicsInMode(this.props.plan.dynamics, this.props.mode); }
   get interactionLimit(): number { return this.props.interactionLimit; }
+  get humanRole(): HumanRole { return this.props.humanRole; }
   get showPhrases(): boolean { return this.props.showPhrases; }
+  get host(): SeasonHost | null { return this.props.host; }
   get reserveIds(): readonly string[] { return this.props.reserveIds; }
   get simState(): Record<string, unknown> { return this.props.simState; }
   get status(): SeasonStatus { return this.props.status; }
@@ -151,19 +162,20 @@ export class Season {
     this.props.mode = mode;
   }
 
-  /** Loucura, conversas, missões e dinâmicas: só antes do início. */
+  /** Loucura, conversas, papel, missões e dinâmicas: só antes do início. */
   configureSimulation(settings: SimulationSettings): void {
-    const { chaos = this.props.chaos, interactionLimit = this.props.interactionLimit, missionPool = this.props.missionPool } = settings;
+    const { chaos = this.props.chaos, interactionLimit = this.props.interactionLimit, humanRole = this.props.humanRole, missionPool = this.props.missionPool } = settings;
     if (!MISSION_POOLS.includes(missionPool)) throw new DomainError('Conjunto de missões inválido');
     const plan = changePlan(rebasePlan(this.props.plan, this.props.missionPool, missionPool), settings.plan ?? {});
-    const same = chaos === this.props.chaos && interactionLimit === this.props.interactionLimit && missionPool === this.props.missionPool && samePlan(plan, this.props.plan);
+    const next = { chaos, interactionLimit, humanRole, missionPool };
+    const same = Object.entries(next).every(([key, value]) => this.props[key as keyof typeof next] === value) && samePlan(plan, this.props.plan);
     if (same) return;
-    if (!this.isInSetup()) throw new DomainError('Loucura, conversas, missões e dinâmicas só podem mudar antes do início');
+    if (!this.isInSetup()) throw new DomainError('Loucura, conversas, papel, missões e dinâmicas só podem mudar antes do início');
     if (!Number.isInteger(chaos) || chaos < 0 || chaos > 100) throw new DomainError('A loucura vai de 0% a 100%');
     if (!Number.isInteger(interactionLimit) || interactionLimit < 0 || interactionLimit > 20) {
       throw new DomainError('O limite de conversas vai de 0 a 20 por momento');
     }
-    Object.assign(this.props, { chaos, interactionLimit, missionPool, plan });
+    Object.assign(this.props, { ...next, plan });
   }
 
   /** O banco de personagens que podem entrar no meio do jogo: só antes do início. */
@@ -179,6 +191,11 @@ export class Season {
   configureDisplay(settings: DisplaySettings): void {
     if (settings.drama !== undefined) this.props.drama = settings.drama;
     if (settings.showPhrases !== undefined) this.props.showPhrases = settings.showPhrases;
+  }
+
+  /** Quem apresenta pode entrar, sair ou mudar no meio da temporada: as próximas falas são de quem estiver aqui. */
+  linkHost(host: SeasonHost | null): void {
+    this.props.host = host;
   }
 
   recordSimState(state: Record<string, unknown>): void {

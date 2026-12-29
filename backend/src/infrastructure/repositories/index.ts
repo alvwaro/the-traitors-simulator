@@ -10,6 +10,7 @@ import { PgTraitorMeetingRepository } from './PgTraitorMeetingRepository';
 import { PgSeasonWinnerRepository } from './PgSeasonWinnerRepository';
 import { PgCharacterRepository } from './PgCharacterRepository';
 import { PgCastRepository } from './PgCastRepository';
+import { PgHostRepository } from './PgHostRepository';
 import { PgPhraseRepository } from './PgPhraseRepository';
 import { PgBehaviorRepository } from './PgBehaviorRepository';
 import { PgRelationshipRepository } from './PgRelationshipRepository';
@@ -33,6 +34,7 @@ export function createRepositories(db: Queryable): Repositories {
     winners: new PgSeasonWinnerRepository(db),
     characters: new PgCharacterRepository(db),
     casts: new PgCastRepository(db),
+    hosts: new PgHostRepository(db),
     phrases: new PgPhraseRepository(db),
     behaviors: new PgBehaviorRepository(db),
     relationships: new PgRelationshipRepository(db),

@@ -10,6 +10,7 @@ export * from './TraitorMeeting';
 export * from './SeasonWinner';
 export * from './Character';
 export * from './Cast';
+export * from './Host';
 export * from './Phrase';
 export * from './Behavior';
 export * from './SimulationEvent';

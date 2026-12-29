@@ -4,7 +4,7 @@ import { NotFoundError } from '../../../shared/errors/AppError';
 import { actorOf } from './session';
 
 /**
- * Política de acesso por rota: temporadas, casts e personagens são de quem criou.
+ * Política de acesso por rota: temporadas, casts, personagens e apresentadores são de quem criou.
  * O que vai para uma vitrine é uma cópia (lida pelas rotas de publicações), nunca o original.
  * Quem não é dono recebe 404 (não revela que o item existe).
  */
@@ -21,6 +21,10 @@ export class AccessGuards {
 
   character(): RequestHandler {
     return this.owned('Personagem', 'characterId', (id) => this.access.characterOwner(id));
+  }
+
+  host(): RequestHandler {
+    return this.owned('Apresentador(a)', 'hostId', (id) => this.access.hostOwner(id));
   }
 
   private owned(entity: string, param: string, ownerOf: (id: string) => Promise<string | null | undefined>): RequestHandler {

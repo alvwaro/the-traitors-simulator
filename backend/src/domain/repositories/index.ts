@@ -10,6 +10,7 @@ export * from './ITraitorMeetingRepository';
 export * from './ISeasonWinnerRepository';
 export * from './ICharacterRepository';
 export * from './ICastRepository';
+export * from './IHostRepository';
 export * from './IPhraseRepository';
 export * from './IBehaviorRepository';
 export * from './IRelationshipRepository';

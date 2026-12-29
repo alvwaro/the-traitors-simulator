@@ -1,7 +1,7 @@
 import { IUseCase } from '../../contracts/IUseCase';
 import { IUnitOfWork } from '../../ports/IUnitOfWork';
 import { CreateSeasonInput, SeasonDetailsOutput } from '../../dtos/SeasonDTOs';
-import { ensureOwnedCharacters, requireOwnedCast } from '../../services/libraryGuards';
+import { castHost, ensureOwnedCharacters, requireOwnedCast } from '../../services/libraryGuards';
 import { setUpSeason } from '../../services/seasonSetup';
 
 /** Cria a temporada; opcionalmente já monta o elenco a partir de um cast/personagens salvos. */
@@ -19,7 +19,8 @@ export class CreateSeasonUseCase implements IUseCase<CreateSeasonInput, SeasonDe
       const characters = await ensureOwnedCharacters(repos, input.ownerId, uniqueIds);
       const members = characters.map((c) => ({ name: c.name, imageUrl: cast ? cast.imageOf(c) : c.imageUrl, characterId: c.id, behaviorIds: c.behaviorIds }));
       await ensureOwnedCharacters(repos, input.ownerId, [...new Set(input.reserveIds ?? [])]);
-      return setUpSeason(repos, input, members);
+      const host = await castHost(repos, input.ownerId, input.hostId ?? null);
+      return setUpSeason(repos, { ...input, host }, members);
     });
   }
 }

@@ -1,4 +1,4 @@
-import { Behavior, Cast, Character, Phrase, Publication } from '../../domain/entities';
+import { Behavior, Cast, Character, Host, Phrase, Publication, SeasonHost } from '../../domain/entities';
 import { ForbiddenError, NotFoundError } from '../../shared/errors/AppError';
 import { Repositories } from '../ports/IUnitOfWork';
 
@@ -27,6 +27,20 @@ export async function requireOwnedCast(repos: Repositories, ownerId: string, id:
   const cast = await requireCast(repos, id);
   if (cast.ownerId !== ownerId) throw new NotFoundError('Cast', id);
   return cast;
+}
+
+export async function requireHost(repos: Repositories, id: string): Promise<Host> {
+  const host = await repos.hosts.findById(id);
+  if (!host) throw new NotFoundError('Apresentador(a)', id);
+  return host;
+}
+
+/** Quem vai apresentar a temporada: precisa ser da biblioteca da pessoa (null: ninguém). */
+export async function castHost(repos: Repositories, ownerId: string | null, id: string | null): Promise<SeasonHost | null> {
+  if (id === null) return null;
+  const host = await requireHost(repos, id);
+  if (host.ownerId !== ownerId) throw new NotFoundError('Apresentador(a)', id);
+  return host.onAir();
 }
 
 export function assertOwner(ownerId: string | null, userId: string): void {

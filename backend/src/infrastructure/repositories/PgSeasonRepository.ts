@@ -1,6 +1,6 @@
 import { completeDynamics } from '@traitors/shared';
-import { normalizeMissionPool, Season, SeasonPlan } from '../../domain/entities';
-import { GamePhase, SeasonMode, SeasonStatus } from '../../domain/enums';
+import { normalizeMissionPool, Season, SeasonHost, SeasonPlan } from '../../domain/entities';
+import { GamePhase, HumanRole, SeasonMode, SeasonStatus } from '../../domain/enums';
 import { FindOptions, ISeasonRepository } from '../../domain/repositories';
 import { Queryable } from '../database/connection';
 import { query, queryOne } from '../database/query';
@@ -16,6 +16,8 @@ interface SeasonRow {
   interaction_limit: number;
   drama: boolean;
   show_phrases: boolean;
+  human_role: HumanRole;
+  host: SeasonHost | null;
   reserve_ids: string[];
   sim_state: Record<string, unknown>;
   status: SeasonStatus;
@@ -43,6 +45,8 @@ const toEntity = (r: SeasonRow): Season =>
     interactionLimit: r.interaction_limit,
     drama: r.drama ?? false,
     showPhrases: r.show_phrases ?? true,
+    humanRole: r.human_role,
+    host: r.host,
     reserveIds: r.reserve_ids ?? [],
     simState: r.sim_state ?? {},
     status: r.status,
@@ -83,11 +87,13 @@ export class PgSeasonRepository implements ISeasonRepository {
       this.db,
       `INSERT INTO seasons (id, name, cast_id, status, current_day, current_phase, currency,
                             initial_prize_pot, max_prize_pot, created_at, started_at, finished_at, mode,
-                            chaos, mission_pool, plan, sim_state, interaction_limit, owner_id, drama, show_phrases, reserve_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+                            chaos, mission_pool, plan, sim_state, interaction_limit, owner_id, drama, show_phrases, reserve_ids,
+                            human_role, host)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
       [s.id, s.name, s.castId, s.status, s.currentDay, s.currentPhase, s.currency,
        s.initialPrizePot, s.maxPrizePot, s.createdAt, s.startedAt, s.finishedAt, s.mode,
-       s.chaos, s.missionPool, JSON.stringify(s.plan), JSON.stringify(s.simState), s.interactionLimit, s.ownerId, s.drama, s.showPhrases, s.reserveIds],
+       s.chaos, s.missionPool, JSON.stringify(s.plan), JSON.stringify(s.simState), s.interactionLimit, s.ownerId, s.drama, s.showPhrases, s.reserveIds,
+       s.humanRole, s.host && JSON.stringify(s.host)],
     );
   }
 
@@ -99,11 +105,12 @@ export class PgSeasonRepository implements ISeasonRepository {
           SET name = $2, cast_id = $3, status = $4, current_day = $5, current_phase = $6, currency = $7,
               initial_prize_pot = $8, max_prize_pot = $9, started_at = $10, finished_at = $11, mode = $12,
               chaos = $13, mission_pool = $14, plan = $15, sim_state = $16, interaction_limit = $17,
-              drama = $18, show_phrases = $19, reserve_ids = $20
+              drama = $18, show_phrases = $19, reserve_ids = $20, human_role = $21, host = $22
         WHERE id = $1`,
       [s.id, s.name, s.castId, s.status, s.currentDay, s.currentPhase, s.currency,
        s.initialPrizePot, s.maxPrizePot, s.startedAt, s.finishedAt, s.mode,
-       s.chaos, s.missionPool, JSON.stringify(s.plan), JSON.stringify(s.simState), s.interactionLimit, s.drama, s.showPhrases, s.reserveIds],
+       s.chaos, s.missionPool, JSON.stringify(s.plan), JSON.stringify(s.simState), s.interactionLimit, s.drama, s.showPhrases, s.reserveIds,
+       s.humanRole, s.host && JSON.stringify(s.host)],
     );
   }
 

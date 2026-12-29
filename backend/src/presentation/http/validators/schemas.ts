@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BEHAVIOR_NAME_MAX_LENGTH, DYNAMIC_KEYS, DynamicsInput, MAX_RESERVES, ROOM_IDS, USERNAME_MAX_LENGTH } from '@traitors/shared';
-import { EndgameChoice, PhrasePhase, PhraseTone, PlayerRole, PrizeTransactionType, SeasonMode, ShieldReveal } from '../../../domain/enums';
+import { EndgameChoice, HostPersona, HumanRole, PhrasePhase, PhraseTone, PlayerRole, PrizeTransactionType, SeasonMode, ShieldReveal } from '../../../domain/enums';
 import { BEHAVIOR_EFFECT_KEYS, BEHAVIOR_EFFECT_LIMIT } from '../../../domain/entities/Behavior';
 import { PHRASE_MAX_LENGTH } from '../../../domain/entities/Phrase';
 import { MISSION_POOLS } from '../../../domain/entities/Season';
@@ -25,6 +25,7 @@ export const seasonIdParams = z.object({ seasonId: id });
 export const playerParams = z.object({ seasonId: id, playerId: id });
 export const characterIdParams = z.object({ characterId: id });
 export const castIdParams = z.object({ castId: id });
+export const hostIdParams = z.object({ hostId: id });
 export const phraseIdParams = z.object({ phraseId: id });
 export const behaviorIdParams = z.object({ behaviorId: id });
 export const publicationIdParams = z.object({ publicationId: id });
@@ -91,6 +92,9 @@ export const updateCastBody = z.object({
 /** `clear`: apaga o par (volta a ser sorteado nas temporadas). */
 export const updateCastRelationshipBody = z.object({ ...relationshipPatch, clear: z.boolean().optional() });
 
+export const createHostBody = z.object({ name: personName, imageUrl, persona: z.enum(HostPersona) });
+export const updateHostBody = createHostBody.partial();
+
 export const createPhraseBody = z.object({
   phase: z.enum(PhrasePhase),
   tone: z.enum(PhraseTone).optional(),
@@ -128,9 +132,11 @@ const seasonSettings = {
   missionPool: z.enum(MISSION_POOLS).optional(),
   plan: plan.optional(),
   interactionLimit: z.number().int().min(0).max(20).optional(),
+  humanRole: z.enum(HumanRole).optional(),
   drama: z.boolean().optional(),
   showPhrases: z.boolean().optional(),
   reserveIds: z.array(id).max(MAX_RESERVES).optional(),
+  hostId: id.nullable().optional(),
   currency: z.string().length(3).optional(),
   initialPrizePot: money.optional(),
   maxPrizePot: money.nullable().optional(),

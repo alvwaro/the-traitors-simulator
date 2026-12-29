@@ -38,6 +38,7 @@ import { GetSeasonHistoryUseCase } from '../application/use-cases/game/GetSeason
 import { GoBackPhaseUseCase } from '../application/use-cases/game/GoBackPhaseUseCase';
 import { StartEndgameUseCase } from '../application/use-cases/game/StartEndgameUseCase';
 import { StartSeasonUseCase } from '../application/use-cases/game/StartSeasonUseCase';
+import { CreateHostUseCase, DeleteHostUseCase, ListHostsUseCase, UpdateHostUseCase } from '../application/use-cases/host/HostUseCases';
 import { RegisterEndgameRoundTableUseCase } from '../application/use-cases/phases/RegisterEndgameRoundTableUseCase';
 import { RegisterMissionUseCase } from '../application/use-cases/phases/RegisterMissionUseCase';
 import { RegisterPhaseNotesUseCase } from '../application/use-cases/phases/RegisterPhaseNotesUseCase';
@@ -83,6 +84,7 @@ import { castController } from '../presentation/http/controllers/CastController'
 import { characterController } from '../presentation/http/controllers/CharacterController';
 import { editionController } from '../presentation/http/controllers/EditionController';
 import { gameController } from '../presentation/http/controllers/GameController';
+import { hostController } from '../presentation/http/controllers/HostController';
 import { imageProxyController } from '../presentation/http/controllers/ImageProxyController';
 import { phaseController } from '../presentation/http/controllers/PhaseController';
 import { phraseController } from '../presentation/http/controllers/PhraseController';
@@ -159,6 +161,12 @@ export function buildContainer(overrides: ContainerOverrides = {}): Container {
       ranking: new GetCastRankingUseCase(repos),
       randomizeBehaviors: new RandomizeCastBehaviorsUseCase(uow),
       memberPhoto: new SetCastMemberPhotoUseCase(uow),
+    }),
+    ...hostController({
+      create: new CreateHostUseCase(repos),
+      list: new ListHostsUseCase(repos),
+      update: new UpdateHostUseCase(uow),
+      remove: new DeleteHostUseCase(uow),
     }),
     ...phraseController({
       create: new CreatePhraseUseCase(uow),

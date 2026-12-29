@@ -1,4 +1,4 @@
-import { Player, Season } from '../../domain/entities';
+import { Player, Season, SeasonHost } from '../../domain/entities';
 import { DomainError } from '../../domain/errors/DomainError';
 import { CreateSeasonInput, SeasonDetailsOutput } from '../dtos/SeasonDTOs';
 import { Repositories } from '../ports/IUnitOfWork';
@@ -16,7 +16,11 @@ export interface CastMember {
  * Cria a temporada (em preparação) com o elenco. No modo Jogador o usuário entra como mais um participante:
  * sem comportamentos, com relacionamentos. Nas simuladas, os relacionamentos já nascem prontos.
  */
-export async function setUpSeason(repos: Repositories, input: Omit<CreateSeasonInput, 'characterIds'>, members: readonly CastMember[]): Promise<SeasonDetailsOutput> {
+export async function setUpSeason(
+  repos: Repositories,
+  input: Omit<CreateSeasonInput, 'characterIds' | 'hostId'> & { host: SeasonHost | null },
+  members: readonly CastMember[],
+): Promise<SeasonDetailsOutput> {
   const season = Season.create({ ...input, castId: input.castId ?? null });
   await repos.seasons.create(season);
 

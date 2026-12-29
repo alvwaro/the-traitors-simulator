@@ -20,6 +20,11 @@ export class PgAccessRepository implements IAccessRepository {
     return row ? row.owner_id : undefined;
   }
 
+  async hostOwner(hostId: string): Promise<string | null | undefined> {
+    const [row] = await query<{ owner_id: string }>(this.db, 'SELECT owner_id FROM hosts WHERE id = $1', [hostId]);
+    return row?.owner_id;
+  }
+
   async claimOrphans(ownerId: string): Promise<void> {
     await query(this.db, 'UPDATE seasons SET owner_id = $1 WHERE owner_id IS NULL', [ownerId]);
     await query(this.db, 'UPDATE casts SET owner_id = $1 WHERE owner_id IS NULL', [ownerId]);

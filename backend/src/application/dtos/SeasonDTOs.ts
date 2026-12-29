@@ -1,5 +1,5 @@
 import { MissionPool, PlanChanges, PlayerProps, PrizeTransactionProps, SeasonProps } from '../../domain/entities';
-import { PrizeTransactionType, SeasonMode } from '../../domain/enums';
+import { HumanRole, PrizeTransactionType, SeasonMode } from '../../domain/enums';
 
 export interface CreateSeasonInput {
   name: string;
@@ -14,6 +14,8 @@ export interface CreateSeasonInput {
   plan?: PlanChanges;
   /** Modo Jogador: conversas por momento. */
   interactionLimit?: number;
+  /** Modo Jogador: o papel do usuário (padrão: sorteado). */
+  humanRole?: HumanRole;
   /** Modo Jogador: revelar os acontecimentos um de cada vez. */
   drama?: boolean;
   /** Mostrar as falas da biblioteca de frases (desligado: foco nas eliminações). */
@@ -29,6 +31,8 @@ export interface CreateSeasonInput {
   characterIds?: string[];
   /** Personagens salvos que podem entrar no meio do jogo (Convidado Surpresa). */
   reserveIds?: string[];
+  /** Quem apresenta, da biblioteca (sem isto, a temporada fica sem apresentador). */
+  hostId?: string | null;
 }
 
 export interface UpdateSeasonInput {
@@ -41,10 +45,13 @@ export interface UpdateSeasonInput {
   /** Só as partes do roteiro que mudam. */
   plan?: PlanChanges;
   interactionLimit?: number;
+  humanRole?: HumanRole;
   drama?: boolean;
   showPhrases?: boolean;
   /** O banco de personagens: vem da biblioteca de quem está logado. */
   reserveIds?: string[];
+  /** Quem apresenta (null: ninguém). Sem o campo, fica como está. */
+  hostId?: string | null;
   currency?: string;
   initialPrizePot?: number;
   maxPrizePot?: number | null;

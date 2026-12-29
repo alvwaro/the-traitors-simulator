@@ -1,4 +1,5 @@
-import { Behavior, Cast, Character, PublishedBehavior, PublishedCharacter, PublishedSnapshot } from '../../domain/entities';
+import type { HostProfile } from '@traitors/shared';
+import { Behavior, Cast, Character, Host, PublishedBehavior, PublishedCharacter, PublishedSnapshot, SeasonHost } from '../../domain/entities';
 import { Repositories } from '../ports/IUnitOfWork';
 import { CastMember } from './seasonSetup';
 
@@ -53,6 +54,16 @@ export async function importMembers(repos: Repositories, ownerId: string, snapsh
     members.push({ name: c.name, imageUrl: c.imageUrl, characterId: character.id, behaviorIds });
   }
   return members;
+}
+
+/** Quem apresentava a temporada publicada: o mesmo nome na biblioteca da pessoa é reaproveitado; senão entra nela. */
+export async function importHost(repos: Repositories, ownerId: string, published: HostProfile | null): Promise<SeasonHost | null> {
+  if (!published) return null;
+  const existing = await repos.hosts.findByName(ownerId, published.name);
+  if (existing) return existing.onAir();
+  const host = Host.create({ ...published, ownerId });
+  await repos.hosts.create(host);
+  return host.onAir();
 }
 
 /** O nome do cast é único na biblioteca da pessoa: acrescenta (2), (3)... se já existir. */
