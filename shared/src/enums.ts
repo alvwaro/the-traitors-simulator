@@ -116,6 +116,10 @@ export const SimulationEventKind = enumOf(
   'ENTRANCE',
   // Quem apresenta a temporada: uma fala (entre aspas), uma marcação de cena ou as duas, nessa ordem.
   'HOST',
+  // Rivalidade Mortal na mesa redonda: os dois nomes em que os votos vão cair (os dois primeiros do acontecimento).
+  'RIVALRY',
+  // O embate em volta dela: o bate-boca dos dois, o que o jogador diz para mudar os nomes e como a mesa reage.
+  'CLASH',
 );
 export type SimulationEventKind = EnumValue<typeof SimulationEventKind>;
 

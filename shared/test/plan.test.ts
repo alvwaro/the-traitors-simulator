@@ -20,7 +20,7 @@ const keys = (dynamics: object) => Object.keys(dynamics);
 
 describe('dinâmicas da temporada', () => {
   it('cada temporada do programa traz as suas', () => {
-    const everywhere = ['PARDON', 'TEMPTATION', 'SECRET_BONDS', 'CONFESSION', 'WITHDRAWALS'];
+    const everywhere = ['PARDON', 'TEMPTATION', 'RIVALRY', 'SECRET_BONDS', 'CONFESSION', 'WITHDRAWALS'];
     expect(keys(dynamicsFrom('US_S1'))).toEqual(everywhere);
     expect(keys(dynamicsFrom('UK_S3'))).toEqual(['SEER', ...everywhere]);
     for (const pool of ['US_S3', 'MIX'] as const) expect(keys(dynamicsFrom(pool)).sort()).toEqual(['COFFINS', 'SEER', ...everywhere].sort());
