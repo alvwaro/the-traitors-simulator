@@ -59,6 +59,8 @@ export interface DynamicSettings {
   HIDDEN_SHIELDS: { chance: number };
   /** arrivals: quantas pessoas entram depois do começo (sorteadas do banco de personagens da temporada). */
   LATE_ARRIVAL: { arrivals: number };
+  /** chance: em quantas das mesas redondas (em %) um embate deixa só dois nomes em jogo. */
+  RIVALRY: { chance: number };
   SECRET_BONDS: NoSettings;
   CONFESSION: NoSettings;
   WITHDRAWALS: NoSettings;
@@ -162,6 +164,17 @@ export const DYNAMICS: { readonly [K in DynamicKey]: DynamicInfo<K> } = Object.f
     pools: ['US_S2'],
     settings: {
       arrivals: { type: 'number', label: 'Quantas pessoas entram', hint: 'Uma por vez, em dias diferentes. O banco de personagens fica logo abaixo do elenco.', min: 1, max: MAX_LATE_ARRIVALS, step: 1, initial: 1 },
+    },
+  },
+  RIVALRY: {
+    kind: 'EVENT',
+    name: 'Rivalidade Mortal',
+    summary: 'Em algumas mesas, um embate deixa só dois nomes na mira dos votos.',
+    description:
+      'Em algumas mesas redondas, um embate toma conta da sala e os votos ficam entre dois nomes, ditos em voz alta. Quem vota em quem, ninguém conta. No modo Jogador, você ainda pode mudar a noite antes do voto: trocar um dos nomes, defender alguém, virar a mesa ou declarar o seu voto.',
+    pools: MISSION_POOLS,
+    settings: {
+      chance: { type: 'number', label: 'Chance em cada mesa redonda', hint: 'Sorteada a cada mesa. A última mesa do jogo e o Círculo de Fogo ficam de fora.', min: 5, max: 100, step: 5, initial: 50, unit: '%' },
     },
   },
   SECRET_BONDS: {

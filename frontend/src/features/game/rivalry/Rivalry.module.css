@@ -1,0 +1,348 @@
+/* Rivalidade Mortal: os dois nomes da noite, na narrativa, nas falas do jogador e na hora do voto */
+
+/* ---------- frente a frente ---------- */
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 3.4rem 1fr;
+  align-items: start;
+  justify-items: center;
+  gap: 0 1.2rem;
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
+}
+
+/* cada um fica perto da adaga, e não no meio do próprio lado */
+.side:first-child {
+  justify-self: end;
+}
+
+.side:last-child {
+  justify-self: start;
+}
+
+.dagger {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.crack {
+  fill: #0b0605;
+  stroke: var(--wine);
+  stroke-width: 1.5;
+}
+
+/* a adaga cai uma vez, treme e para; os dois recuam com o golpe */
+.strikes .blade {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: strike 0.75s 0.25s both;
+}
+
+.strikes .crack {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crack 0.3s 0.47s both;
+}
+
+.strikes .side {
+  animation: recoil 0.55s 0.45s var(--ease) both;
+}
+
+.strikes .side:first-child {
+  --away: 1.1rem;
+}
+
+.strikes .side:last-child {
+  --away: -1.1rem;
+}
+
+@keyframes strike {
+  0% {
+    opacity: 0;
+    transform: translateY(-90%);
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: none;
+  }
+  42% {
+    transform: rotate(3.5deg);
+  }
+  56% {
+    transform: rotate(-2.4deg);
+  }
+  72% {
+    transform: rotate(1.2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes crack {
+  from {
+    opacity: 0;
+    transform: scaleX(0.1);
+  }
+}
+
+@keyframes recoil {
+  from {
+    transform: translateX(var(--away));
+  }
+}
+
+/* ---------- na narrativa ---------- */
+.card {
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+  min-width: 0;
+  padding: 1.5rem 1.25rem 1.6rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: radial-gradient(ellipse 46% 78% at 50% 42%, rgb(122 31 43 / 0.5), transparent 72%), var(--bg);
+  border: 1px solid var(--danger-deep);
+  border-top: 4px solid var(--wine);
+}
+
+.title {
+  font-family: 'Cinzel', serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--parchment);
+}
+
+.call {
+  max-width: 50ch;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.call strong {
+  color: var(--gold);
+}
+
+/* ---------- o bate-boca: uma fala de cada lado da mesa ---------- */
+.clash {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.said {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  max-width: min(85%, 46rem);
+  padding: 0.7rem 0.9rem;
+  overflow-wrap: anywhere;
+  background: var(--surface-danger);
+  border: 1px solid var(--danger-deep);
+}
+
+.said > :first-child {
+  flex: none;
+}
+
+.fromLeft {
+  justify-self: start;
+  border-left: 3px solid var(--wine);
+}
+
+.fromRight {
+  flex-direction: row-reverse;
+  justify-self: end;
+  text-align: right;
+  border-right: 3px solid var(--wine);
+}
+
+.quote {
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.quote strong,
+.table strong {
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.aside {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+/* a mesa reagindo ao que ouviu */
+.table {
+  justify-self: center;
+  max-width: 56ch;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-style: italic;
+  color: var(--text-muted);
+  text-wrap: balance;
+}
+
+/* ---------- o que dizer: uma fala por linha, um nome de cada lado ---------- */
+section.panel {
+  border-color: var(--danger-deep);
+  background: radial-gradient(ellipse 60% 18rem at 50% 0, rgb(122 31 43 / 0.34), transparent 78%), var(--surface-2);
+}
+
+.lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* o retrato, e embaixo dele tudo o que dá para dizer sobre aquela pessoa */
+.heads,
+.line {
+  display: grid;
+  grid-template: 'left what right' / minmax(0, 11rem) minmax(0, 1fr) minmax(0, 11rem);
+  align-items: center;
+  gap: 0.6rem 1.3rem;
+}
+
+.heads {
+  justify-items: center;
+}
+
+/* os dois retratos na mesma altura, mesmo com "Você" embaixo de um deles */
+.heads > div {
+  align-self: start;
+}
+
+.line {
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.what {
+  grid-area: what;
+  display: grid;
+  gap: 0.2rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.label {
+  font-weight: 700;
+}
+
+.hint {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.pick {
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+
+.left {
+  grid-area: left;
+}
+
+.right {
+  grid-area: right;
+}
+
+.pick:hover:not(:disabled),
+.whole:hover:not(:disabled) {
+  border-color: var(--parchment);
+}
+
+.pick:disabled,
+.whole:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* falas para a mesa inteira */
+.wholes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--border);
+}
+
+.whole {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  font: inherit;
+  text-align: center;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease);
+}
+
+/* na janela da troca, o aviso e quem pode entrar */
+.swap {
+  display: grid;
+  gap: 1.1rem;
+}
+
+@media (max-width: 640px) {
+  .versus {
+    gap: 0 0.7rem;
+  }
+
+  .versus .side {
+    width: 88px;
+  }
+
+  .versus .side > * {
+    width: 100%;
+  }
+
+  .line {
+    grid-template: 'what what' 'left right' / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .heads {
+    grid-template: 'left right' 'what what' / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* com o seu nome no embate, algumas falas só têm um lado */
+  .pick:only-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .wholes {
+    grid-template-columns: 1fr;
+  }
+
+  .said {
+    max-width: 94%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strikes .blade,
+  .strikes .crack,
+  .strikes .side {
+    animation: none;
+  }
+}

@@ -13,6 +13,10 @@ interface ModalProps {
   dramatic?: boolean;
   /** Largo: para conteúdo em colunas. */
   wide?: boolean;
+  /** Uma cena: a tela inteira escurece, sem caixa nem moldura. */
+  scene?: boolean;
+  /** O nome do diálogo para o leitor de tela, quando não há título à vista. */
+  label?: string;
   children: ReactNode;
 }
 
@@ -20,7 +24,7 @@ interface ModalProps {
  * Diálogo modal acessível: ao abrir, o foco vai para o campo marcado com `data-autofocus` (ou para o próprio
  * diálogo) e, ao fechar, volta para quem abriu. Fecha pelo Esc ou clicando fora (um botão nativo cobre o fundo).
  */
-export function Modal({ open, title, onClose, footer, dramatic, wide, children }: Readonly<ModalProps>) {
+export function Modal({ open, title, onClose, footer, dramatic, wide, scene, label, children }: Readonly<ModalProps>) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // O último onClose recebido: o efeito abaixo só roda ao abrir/fechar, não a cada nova função do pai.
@@ -42,13 +46,14 @@ export function Modal({ open, title, onClose, footer, dramatic, wide, children }
 
   if (!open) return null;
   return createPortal(
-    <div className={styles.backdrop}>
+    <div className={cx(styles.backdrop, scene && styles.blackout)}>
       <button type="button" className={styles.dismiss} aria-label="Fechar" tabIndex={-1} onClick={() => onCloseRef.current()} />
       <div
         ref={dialogRef}
-        className={cx(styles.dialog, dramatic && styles.dramatic, wide && styles.wide)}
+        className={cx(styles.dialog, dramatic && styles.dramatic, wide && styles.wide, scene && styles.scene)}
         role="dialog"
         aria-modal="true"
+        aria-label={label}
         aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
       >

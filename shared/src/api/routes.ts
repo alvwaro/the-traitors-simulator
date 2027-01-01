@@ -131,6 +131,7 @@ export const API_ROUTES = {
   'simulation.answerInvite': route({ method: 'POST', path: `${SEASON}/invites`, access: 'user', guard: 'season' }),
   'simulation.room': route({ method: 'POST', path: `${SEASON}/room`, access: 'user', guard: 'season' }),
   'simulation.moment': route({ method: 'POST', path: `${SEASON}/moment`, access: 'user', guard: 'season' }),
+  'simulation.rivalry': route({ method: 'POST', path: `${SEASON}/rivalry`, access: 'user', guard: 'season' }),
   'simulation.relationships': route({ method: 'GET', path: `${SEASON}/relationships`, access: 'user', guard: 'season' }),
   'simulation.updateRelationship': route({ method: 'PATCH', path: `${SEASON}/relationships`, access: 'user', guard: 'season' }),
   'simulation.regenerate': route({ method: 'POST', path: `${SEASON}/relationships/regenerate`, access: 'user', guard: 'season' }),

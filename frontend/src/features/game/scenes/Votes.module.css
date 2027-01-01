@@ -1,0 +1,344 @@
+/* a votação: a mesa redonda de Table.module.css, com quem vota e a sua lousa no centro. Como nas outras cenas, o que
+   está no quadro é medido pela altura dele (cqh). */
+
+/* baixo o bastante para a legenda, o placar e o botão caberem na janela junto com ele (numa janela baixa, menor ainda) */
+.scene {
+  max-height: max(13rem, min(18rem, 100dvh - 27rem), 100dvh - 30.5rem);
+}
+
+/* ---------- quem está à mesa ---------- */
+
+/* levantou-se: está no centro */
+.empty {
+  filter: brightness(0.3);
+}
+
+/* na revotação, só os empatados estão em jogo */
+.outside {
+  filter: brightness(0.5) saturate(0.6);
+}
+
+.leading {
+  filter: drop-shadow(0 0 2.6cqh rgb(228 72 56 / 0.95));
+}
+
+.tied {
+  filter: drop-shadow(0 0 2.4cqh rgb(238 190 84 / 0.9));
+}
+
+.hit {
+  z-index: 24 !important;
+  filter: brightness(1.35) drop-shadow(0 0 4cqh rgb(244 78 58));
+  scale: 1.16;
+  transition-duration: 0.25s;
+}
+
+.received {
+  position: absolute;
+  z-index: 4;
+  top: -10%;
+  right: -16%;
+  display: grid;
+  place-items: center;
+  width: 54%;
+  aspect-ratio: 1;
+  font-size: calc(var(--ww) * 0.32cqh);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff1e6;
+  background: var(--wine);
+  border: 0.35cqh solid #e8c9a4;
+  border-radius: 50%;
+  box-shadow: 0 0.6cqh 1.4cqh rgb(0 0 0 / 0.6);
+  animation: count 0.5s var(--ease);
+}
+
+@keyframes count {
+  40% {
+    scale: 1.5;
+  }
+}
+
+/* ---------- o centro: quem vota e a lousa ---------- */
+/* de pé, entre o fundo da mesa e quem está de costas para nós: os retratos à esquerda, a lousa à direita */
+.centre {
+  --face: min(26, 74 / var(--n));
+  --slate: 60;
+  --tall: 29;
+  --level: 50;
+  --between: 2;
+  --apart: 4;
+  --total: calc(var(--n) * var(--face) + (var(--n) - 1) * var(--between) + var(--apart) + var(--slate));
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--level) * 1cqh);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--apart) * 1cqh);
+  transform: translate(-50%, -50%);
+}
+
+.people {
+  display: flex;
+  gap: calc(var(--between) * 1cqh);
+}
+
+/* vem do próprio lugar até o centro */
+.person {
+  --from-x: var(--x);
+  --from-y: var(--y);
+  --from-w: calc(var(--ww) * var(--s));
+  --to-x: calc((var(--face) - var(--total)) / 2 + var(--k) * (var(--face) + var(--between)));
+  --to-y: var(--level);
+  width: calc(var(--face) * 1cqh);
+  filter: drop-shadow(0 1.6cqh 3cqh rgb(0 0 0 / 0.75)) drop-shadow(0 0 3cqh rgb(255 196 100 / 0.35));
+  animation: stand 0.6s var(--ease) both;
+}
+
+.person > div {
+  width: 100%;
+  background: linear-gradient(#33251b, #1a110c) center / 86% 92% no-repeat;
+}
+
+@keyframes stand {
+  from {
+    transform: translate(calc((var(--from-x) - var(--to-x)) * 1cqh), calc((var(--from-y) - var(--to-y)) * 1cqh)) scale(calc(var(--from-w) / var(--face)));
+  }
+}
+
+.slate {
+  flex: none;
+  width: calc(var(--slate) * 1cqh);
+  height: calc(var(--tall) * 1cqh);
+  perspective: 130cqh;
+  rotate: 1.5deg;
+  animation: lift 0.6s var(--ease) both;
+}
+
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(14cqh);
+  }
+}
+
+/* a lousa está de costas para a mesa até virar */
+.sides {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: rotateY(-180deg);
+  transform-style: preserve-3d;
+}
+
+.turned .sides {
+  transform: none;
+  animation: turn 0.6s cubic-bezier(0.3, 0, 0.3, 1.3);
+}
+
+@keyframes turn {
+  from {
+    transform: rotateY(-180deg);
+  }
+}
+
+.front,
+.back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.6cqh;
+  padding: 0 2cqh;
+  text-align: center;
+  border: 1.5cqh solid #6a4728;
+  border-radius: 1cqh;
+  box-shadow: 0 2cqh 5cqh rgb(0 0 0 / 0.65), inset 0 0 0 0.3cqh rgb(0 0 0 / 0.45);
+  backface-visibility: hidden;
+}
+
+.front {
+  background: radial-gradient(ellipse at 25% 20%, rgb(255 255 255 / 0.1), transparent 55%), radial-gradient(ellipse at 80% 85%, rgb(255 255 255 / 0.06), transparent 50%), #1d2521;
+}
+
+.back {
+  background: repeating-linear-gradient(90deg, #543819 0 8cqh, #46300f 8cqh 8.4cqh, #4d3316 8.4cqh 15cqh, #3c2810 15cqh 15.4cqh);
+  transform: rotateY(180deg);
+}
+
+/* a travessa que segura as tábuas */
+.back::after {
+  content: '';
+  width: 88%;
+  height: 4cqh;
+  background: #6a4728;
+  box-shadow: 0 0.6cqh 1cqh rgb(0 0 0 / 0.5);
+}
+
+.chalk {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: calc(min(12, 96 / var(--letters)) * 1cqh);
+  font-style: italic;
+  font-weight: 600;
+  line-height: 0.98;
+  color: #f4efe3;
+  text-shadow: 0 0 0.8cqh rgb(244 239 227 / 0.35);
+  text-wrap: balance;
+}
+
+.chalk::first-letter,
+.name::first-letter {
+  text-transform: uppercase;
+}
+
+.detail {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 7cqh;
+  font-weight: 700;
+  line-height: 1;
+  color: #f0a093;
+}
+
+/* ---------- embaixo do quadro: o título, a legenda e o placar ---------- */
+.legend {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.6rem;
+  min-height: 16rem;
+  padding: 1.2rem 2rem 1.4rem;
+  text-align: center;
+}
+
+.caption {
+  overflow-wrap: anywhere;
+}
+
+.scores {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3.4rem;
+  padding: 0.3rem 0.9rem 0.3rem 0.5rem;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: background-color 0.25s, border-color 0.25s;
+}
+
+.score > div {
+  width: 34px;
+}
+
+.name {
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.name small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.score strong {
+  min-width: 1.4rem;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: right;
+  color: var(--text-muted);
+  animation: count 0.5s var(--ease);
+}
+
+/* na frente: é quem está em perigo */
+.ahead {
+  background: var(--surface-danger);
+  border-color: var(--danger);
+}
+
+.ahead small,
+.ahead strong {
+  color: var(--danger);
+}
+
+.level {
+  background: #2b2414;
+  border-color: var(--gold);
+}
+
+.level small,
+.level strong {
+  color: var(--gold);
+}
+
+@media (max-width: 640px) {
+  .scene {
+    max-height: max(15rem, calc(100dvh - 33rem));
+  }
+
+  /* no quadro estreito, a lousa fica embaixo dos retratos */
+  .centre {
+    --face: min(18, 50 / var(--n));
+    --slate: 56;
+    --tall: 19;
+    --level: 46.5;
+    --apart: 1;
+    flex-direction: column;
+  }
+
+  .person {
+    --from-x: var(--nx);
+    --from-y: var(--ny);
+    --from-w: calc(var(--nw) * var(--ns));
+    --to-x: calc((var(--k) - (var(--n) - 1) / 2) * (var(--face) + var(--between)));
+    --to-y: calc(var(--level) - (var(--tall) + var(--apart)) / 2);
+  }
+
+  .received {
+    font-size: calc(var(--nw) * 0.34cqh);
+  }
+
+  .chalk {
+    font-size: calc(min(7.6, 88 / var(--letters)) * 1cqh);
+  }
+
+  .detail {
+    font-size: 5cqh;
+  }
+
+  .legend {
+    min-height: 17rem;
+    padding: 1rem 1rem 1.2rem;
+  }
+
+  .score {
+    gap: 0.5rem;
+    min-height: 2.9rem;
+  }
+
+  .score > div {
+    width: 26px;
+  }
+
+  .name {
+    max-width: 7.5rem;
+    font-size: 0.9rem;
+  }
+}

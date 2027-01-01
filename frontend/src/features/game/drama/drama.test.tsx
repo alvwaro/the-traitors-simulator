@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DayHistory, GameState, Player, SimulationEventRecord } from '../../../domain/models';
 import { FakeApi, findSnapshot, fixtures, type Snapshot } from '../../../test/fakeApi';
 import { renderApp, settled } from '../../../test/render';
+import { leaving, passAct, passActs, scene, tellAll } from '../../../test/stage';
 
 type Moment = Snapshot & { state: GameState; history: { days: DayHistory[]; players: Player[] } };
 
@@ -88,33 +89,43 @@ describe('modo drama (temporada jogável)', () => {
     expect(wall()).toBeInTheDocument();
   });
 
-  it('quem já saiu do jogo também assiste aos votos um a um, e o banimento vem no fim', async () => {
+  it('quem já saiu do jogo também assiste às votações e à saída: cada uma só entra na narrativa depois de vista', async () => {
     const snapshot = moment((s) => s.state.phase === 'ROUND_TABLE' && s.state.phaseSimulated && !s.state.player?.need && !!s.history.days.find((d) => d.day.number === s.state.day)?.roundTables[0]?.banishedPlayerId);
     // Visto por quem já foi eliminado(a): a tela de quem assiste.
     Object.assign(snapshot.state.player!, { spectator: true, isActive: false });
     const story = storyOf(snapshot);
     const firstVote = story.findIndex((e) => e.kind === 'VOTE');
-    const table = snapshot.history.days.find((d) => d.day.number === snapshot.state.day)!.roundTables[0];
-    const banished = snapshot.history.players.find((p) => p.id === table.banishedPlayerId)!.name;
-    const votes = () => screen.queryAllByRole('cell', { name: '→' }).length;
+    const votes = story.filter((e) => e.kind === 'VOTE').length;
+    const banished = banishedOf(snapshot)!.name;
+    const told = () => screen.queryAllByRole('cell', { name: '→' }).length;
+    const exit = () => screen.queryByText(/foi banido\(a\) e revelou/);
 
     const { user } = await open(snapshot);
-    expect(within(bar()!).getByText(`1 de ${story.length}`)).toBeInTheDocument();
+    // Uma rodada inteira de votos é um passo só (aqui são duas: deu empate).
+    expect(within(bar()!).getByText(`1 de ${story.length - votes + 2}`)).toBeInTheDocument();
     for (let i = 0; i < firstVote; i++) await user.click(step('Próximo'));
-    expect(votes()).toBe(1);
-    await user.click(step('Próximo'));
-    expect(votes()).toBe(2);
-    expect(screen.queryByText(`${banished} foi banido(a)`)).not.toBeInTheDocument();
+    expect(scene('A votação')).toBeInTheDocument();
+    expect(told()).toBe(0);
+    await passAct(user);
+    expect(told()).toBe(votes / 2);
 
+    // "Mostrar tudo" não passa por cima da revotação.
     await user.click(step('Mostrar tudo'));
-    expect(votes()).toBe(story.filter((e) => e.kind === 'VOTE').length);
+    expect(scene(/^Revotação entre/)).toBeInTheDocument();
+    await passAct(user);
+    expect(told()).toBe(votes);
+    expect(leaving()).toBeInTheDocument();
+    expect(exit()).not.toBeInTheDocument();
+
+    await passAct(user);
+    expect(exit()).toBeInTheDocument();
+    await user.click(step('Mostrar tudo'));
     expect(screen.getByText(`${banished} foi banido(a)`)).toBeInTheDocument();
   });
 
   it('na mesa, ninguém aparece com X antes da revelação, e o seu cartão não entrega quem saiu', async () => {
     const snapshot = moment((s) => s.state.phase === 'ROUND_TABLE' && s.state.phaseSimulated && s.state.player?.spectator === false && !s.state.player.need && !!banishedOf(s));
     const story = storyOf(snapshot);
-    const reveal = story.findIndex((e) => e.text.includes('{user} foi banido(a)'));
     const banished = banishedOf(snapshot)!;
     const me = snapshot.state.player!;
     // Quem vai sair é citado no debate, conversou com você antes do voto e era da sua aliança.
@@ -127,12 +138,17 @@ describe('modo drama (temporada jogável)', () => {
     Object.assign(me, { alliances: [], record: { hits: 1, misses: 0 } });
 
     const { user } = await open(snapshot);
-    for (let i = 1; i <= reveal; i++) {
+    const nothingGivenAway = () => {
       expect(screen.queryByTitle(`${banished.name} · Banido(a)`)).not.toBeInTheDocument();
       expect(screen.getByText('Sua aliança:')).toBeInTheDocument();
       expect(screen.queryByText(/Acusações certeiras/)).not.toBeInTheDocument();
-      await user.click(step('Próximo'));
+    };
+    while (!leaving()) {
+      nothingGivenAway();
+      await (bar() ? user.click(step('Próximo')) : passAct(user));
     }
+    nothingGivenAway();
+    await passAct(user);
     expect(screen.getAllByTitle(`${banished.name} · Banido(a)`).length).toBeGreaterThan(0);
     // O que veio antes continua como era: no debate e na sua conversa, ainda sem X.
     for (const line of [/cochichou com/, /"Confio em você\."/]) {
@@ -152,7 +168,8 @@ describe('modo drama (temporada jogável)', () => {
     const banished = banishedOf(snapshot)!;
     story[0].text = '{user} pediu a palavra.';
     story[0].playerIds = [banished.id];
-    await open(snapshot);
+    const { user } = await open(snapshot);
+    await passActs(user);
     const said = screen.getByText(/pediu a palavra/, { selector: 'p' }).closest('article, div') as HTMLElement;
     expect(within(said).getByTitle(banished.name)).toBeInTheDocument();
     expect(screen.getAllByTitle(`${banished.name} · Banido(a)`).length).toBeGreaterThan(0);
@@ -168,7 +185,7 @@ describe('modo drama (temporada jogável)', () => {
       const warning = () => screen.queryByText(/Agora assiste ao resto da temporada/);
       expect(bar()).toBeInTheDocument();
       expect(warning()).not.toBeInTheDocument();
-      await user.click(step('Mostrar tudo'));
+      await tellAll(user);
       expect(warning()).toBeInTheDocument();
       unmount();
     }
@@ -190,10 +207,14 @@ describe('modo drama (temporada jogável)', () => {
 
   it('a sua escolha (o desempate) só aparece depois de ver todos os votos', async () => {
     const { user } = await open(moment((s) => s.state.player?.need === 'REVOTE' && storyOf(s).length > 1));
+    const choice = () => screen.queryByText('Sua vez: faça a sua escolha acima');
     expect(screen.getByText(telling)).toBeInTheDocument();
-    expect(screen.queryByText('Sua vez: faça a sua escolha acima')).not.toBeInTheDocument();
+    expect(choice()).not.toBeInTheDocument();
     await user.click(step('Mostrar tudo'));
-    expect(screen.getByText('Sua vez: faça a sua escolha acima')).toBeInTheDocument();
+    expect(scene('A votação')).toBeInTheDocument();
+    expect(choice()).not.toBeInTheDocument();
+    await passAct(user);
+    expect(choice()).toBeInTheDocument();
   });
 
   it('o progresso fica guardado: recarregar a página não volta ao começo', async () => {

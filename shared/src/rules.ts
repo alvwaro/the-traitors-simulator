@@ -21,6 +21,9 @@ export const LAST_TWO = 2;
 /** Mesas com esta quantidade de jogadores ou menos banem sem revelar o papel (só no fim do jogo). */
 export const HIDDEN_ROLE_TABLE = 5;
 
+/** A Rivalidade Mortal precisa de gente fora dela para decidir: só em mesas com esta quantidade de jogadores ou mais. */
+export const RIVALRY_MIN_PLAYERS = 5;
+
 /** O poder do Vidente sai na missão de um dia com mais de FINAL_PLAYERS e até esta quantidade de jogadores. */
 export const SEER_MAX_PLAYERS = 7;
 

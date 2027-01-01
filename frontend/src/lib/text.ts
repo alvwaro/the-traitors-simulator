@@ -9,5 +9,10 @@ export function matches(text: string, query: string): boolean {
     .every((word) => where.includes(word));
 }
 
+const list = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
+
+/** "Ana", "Ana e Bia", "Ana, Bia e Caio". */
+export const joinNames = (names: Iterable<string>) => list.format(names);
+
 /** "1 missão", "9 missões". */
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

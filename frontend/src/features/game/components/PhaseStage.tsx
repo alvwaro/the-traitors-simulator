@@ -11,8 +11,8 @@ import { AutoPhase } from '../auto/AutoPhase';
 import { useDrama } from '../drama/DramaContext';
 import { DramaControls } from '../drama/DramaControls';
 import { HostSpeech } from '../host/HostSpeech';
-import { OpeningStage } from '../host/OpeningStage';
 import { PlayerPhase } from '../player/PlayerPhase';
+import { SceneStage } from '../scenes/SceneStage';
 import styles from './GameView.module.css';
 
 /** Temporadas simuladas têm uma tela só; as manuais, um formulário por fase. */
@@ -20,7 +20,7 @@ const MODE_COMPONENTS: Partial<Record<SeasonMode, () => ReactElement | null>> = 
 
 const SINISTER: GamePhase[] = [GamePhase.TRAITOR_SELECTION, GamePhase.TRAITORS_MEETING, GamePhase.ENDGAME_ROUND_TABLE, GamePhase.FINALE];
 
-/** Temporada manual com apresentador(a): a cena (ou a fala) vem antes do que a fase registra. */
+/** Temporada manual: a cena (ou a fala de quem apresenta) vem antes do que a fase registra. Na final, ninguém vê quem venceu antes da revelação. */
 function Hosted({ children }: Readonly<{ children: ReactNode }>) {
   const { state, today, playersById } = useGame();
   const drama = useDrama();
@@ -36,7 +36,7 @@ function Hosted({ children }: Readonly<{ children: ReactNode }>) {
   }
   return (
     <>
-      <OpeningStage />
+      <SceneStage />
       <DramaControls />
       {drama.done && <div className={styles.afterHost}>{children}</div>}
     </>

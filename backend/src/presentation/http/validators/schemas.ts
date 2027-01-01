@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BEHAVIOR_NAME_MAX_LENGTH, DYNAMIC_KEYS, DynamicsInput, MAX_RESERVES, ROOM_IDS, USERNAME_MAX_LENGTH } from '@traitors/shared';
+import { BEHAVIOR_NAME_MAX_LENGTH, DYNAMIC_KEYS, DynamicsInput, MAX_RESERVES, RIVALRY_MOVES, ROOM_IDS, USERNAME_MAX_LENGTH } from '@traitors/shared';
 import { EndgameChoice, HostPersona, HumanRole, PhrasePhase, PhraseTone, PlayerRole, PrizeTransactionType, SeasonMode, ShieldReveal } from '../../../domain/enums';
 import { BEHAVIOR_EFFECT_KEYS, BEHAVIOR_EFFECT_LIMIT } from '../../../domain/entities/Behavior';
 import { PHRASE_MAX_LENGTH } from '../../../domain/entities/Phrase';
@@ -197,6 +197,7 @@ export const simulateBody = z.object({ untilEnd: z.boolean().optional(), decisio
 export const inviteAnswerBody = z.object({ inviterId: id, groupId: z.string().max(20).nullable().optional(), kind: z.enum(['ALLIANCE', 'VOTE']).optional(), accept: z.boolean() });
 export const interactBody = z.object({ targetId: id, action: z.enum(HUMAN_ACTIONS), subjectId: id.nullable().optional(), allianceId: z.string().max(20).nullable().optional() });
 export const roomBody = z.object({ roomId: z.enum(ROOM_IDS) });
+export const rivalryBody = z.object({ move: z.enum(RIVALRY_MOVES), targetId: id.nullable().optional(), swapId: id.nullable().optional() });
 export const updateRelationshipBody = z.object(relationshipPatch);
 
 // ---------- fases ----------

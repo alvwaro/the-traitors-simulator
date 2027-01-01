@@ -195,7 +195,7 @@ describe('missões, poderes e dinâmicas de uma temporada em preparação', () =
     await user.click(within(dynamics()).getByRole('button', { name: 'Adicionar dinâmica' }));
     // Só o que ainda não está na temporada (os cômodos têm a própria área).
     const dialog = screen.getByRole('dialog', { name: 'Adicionar dinâmica' });
-    expect(within(dialog).getAllByRole('button', { name: /^Adicionar/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Adicionar Escudo Misterioso', 'Adicionar Convidado Surpresa']);
+    expect(within(dialog).getAllByRole('button', { name: /^Adicionar/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Adicionar Escudo Misterioso', 'Adicionar Convidado Surpresa', 'Adicionar Rivalidade Mortal']);
     await user.click(within(dialog).getByRole('button', { name: 'Adicionar Escudo Misterioso' }));
     expect(within(dialog).getByRole('button', { name: 'Tirar Escudo Misterioso' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Pronto' }));
@@ -218,7 +218,10 @@ describe('missões, poderes e dinâmicas de uma temporada em preparação', () =
     await user.click(within(dynamics()).getByRole('button', { name: 'Adicionar dinâmica' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Adicionar O Poder do Perdão' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Adicionar Convidado Surpresa' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Adicionar Rivalidade Mortal' }));
     await user.keyboard('{Escape}');
+    // A rivalidade entra com a chance padrão: metade das mesas redondas.
+    expect(within(dynamics()).getByRole('slider', { name: 'Chance em cada mesa redonda' })).toHaveValue('50');
     await user.click(within(dynamics()).getByRole('button', { name: 'Adicionar dinâmica' }));
     expect(within(screen.getByRole('dialog')).getByText('Todas já estão na temporada')).toBeInTheDocument();
   });

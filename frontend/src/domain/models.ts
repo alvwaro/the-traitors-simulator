@@ -10,6 +10,7 @@ import type {
   PlayerStatus,
   PrizeTransactionType,
   RecruitmentOutcome,
+  RivalryMove,
   RoundTableKind,
   SeasonMode,
   SeasonStatus,
@@ -262,7 +263,7 @@ export interface GameState {
   canGoBack: boolean;
 }
 
-export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON';
+export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON' | 'RIVALRY';
 
 /** Um cômodo aberto na escolha do jogador; com as dicas, quantos estão lá e uma voz que dá para reconhecer. */
 export interface RoomChoice {
@@ -334,6 +335,8 @@ export interface PlayerView {
   pardon?: { targetId: string } | null;
   /** Hoje você tem o Poder do Perdão (a mesa redonda ainda não aconteceu). */
   holdsPardon?: boolean;
+  /** Rivalidade Mortal: os dois nomes em que os votos desta noite vão cair, as suas falas e em quem você declarou o voto. */
+  rivalry?: { ids: string[]; playsLeft: number; used: RivalryMove[]; declaredId: string | null } | null;
   /** O momento do dia em que você está. */
   moment?: DayMoment | null;
   /** Cômodos do castelo: os abertos, onde você está, quem está com você e as trocas que restam. */
@@ -426,6 +429,8 @@ export interface RoundTableRecord {
   chests?: RoundTableChest[];
   notes: string | null;
   revealedRole: PlayerRole | null;
+  /** Saiu sem revelar o papel: continua marcado depois do fim, quando o papel já aparece (ausente em registros antigos). */
+  roleKeptSecret?: boolean;
   createdAt: string;
 }
 

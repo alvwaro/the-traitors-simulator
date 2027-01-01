@@ -11,6 +11,8 @@ export * from './behaviors';
 export * from './phrases';
 export * from './hosts';
 export * from './humanActions';
+export * from './rivalry';
+export * from './finale';
 export * from './stats';
 export * from './api/routes';
 export * from './api/matcher';

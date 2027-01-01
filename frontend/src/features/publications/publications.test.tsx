@@ -185,11 +185,11 @@ describe('página da temporada publicada', () => {
 describe('biblioteca: suas temporadas e o que você publicou', () => {
   it('a Minha Área virou a aba Temporadas da biblioteca, e o nome no topo leva até ela', async () => {
     const view = renderApp('/minha-area');
-    await waitFor(() => expect(view.router.state.location.pathname).toBe('/biblioteca'));
-    await settled();
+    // No meio do redirecionamento, a página nova ainda nem começou a carregar: a espera é pelo conteúdo dela.
+    expect(await screen.findByRole('region', { name: 'Minhas temporadas' })).toBeInTheDocument();
+    expect(view.router.state.location.pathname).toBe('/biblioteca');
     const tabs = screen.getByRole('navigation', { name: 'Seções da biblioteca' });
     expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Temporadas', 'Casts', 'Personagens', 'Apresentadores', 'Comportamentos', 'Frases']);
-    expect(screen.getByRole('region', { name: 'Minhas temporadas' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Minhas publicações' })).toBeInTheDocument();
     const me = (fixtures.me.user as { username: string }).username;
     expect(screen.getByRole('link', { name: me }).getAttribute('href')).toBe('/biblioteca');

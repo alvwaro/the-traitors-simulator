@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cx } from '../../lib/cx';
 import styles from './Button.module.css';
 
@@ -10,6 +10,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   pending?: boolean;
   /** Agora não faz nada, mas continua recebendo o foco: quem usa o teclado não o perde no meio de uma sequência. */
   inactive?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({ variant = 'primary', size = 'md', pending, inactive, disabled, className, onClick, children, ...rest }: Readonly<ButtonProps>) {

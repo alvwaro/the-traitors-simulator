@@ -1,0 +1,471 @@
+/* o café da manhã: a única cena à luz do dia. O quadro é o .picture de Stage.module.css; como nas outras, tudo é medido
+   pela altura dele (cqh). Os tempos (--wait, --shut, --news, --missing) vêm da cena, no ritmo da legenda. */
+.scene {
+  --w: calc(var(--wide) * 1cqh);
+  --door: 27.5;
+  --top: 64cqh;
+}
+
+.set {
+  position: absolute;
+  inset: 0;
+  animation: morning 2.4s both;
+}
+
+/* o dia entra no salão */
+@keyframes morning {
+  from {
+    filter: brightness(0.2) saturate(0.5);
+  }
+}
+
+.hall {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.beams {
+  opacity: 0.6;
+  filter: blur(9px);
+  mix-blend-mode: screen;
+  transition: opacity 2s linear;
+}
+
+/* ---------- a porta ---------- */
+.leafLeft {
+  transform-origin: 948px 388px;
+}
+
+.leafRight {
+  transform-origin: 1152px 388px;
+}
+
+.spill {
+  opacity: 0;
+  filter: blur(14px);
+  mix-blend-mode: screen;
+}
+
+.waiting .leaf,
+.presenting .leaf {
+  animation: open 0.5s 0.15s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+
+.passing .leaf {
+  animation: open 0.5s 0.15s cubic-bezier(0.5, 0, 0.2, 1) both, shut 0.7s var(--shut) cubic-bezier(0.5, 0, 0.6, 1) forwards;
+}
+
+.closing .leaf {
+  animation: shut 1.9s 0.1s cubic-bezier(0.5, 0, 0.7, 1) both;
+}
+
+.waiting .spill,
+.presenting .spill {
+  animation: spill 0.6s 0.2s both;
+}
+
+.passing .spill {
+  animation: spill 0.6s 0.2s both, unspill 0.6s var(--shut) forwards;
+}
+
+.closing .spill {
+  animation: unspill 1.8s 0.1s both;
+}
+
+@keyframes open {
+  from {
+    transform: none;
+  }
+  to {
+    transform: scaleX(0.13);
+  }
+}
+
+@keyframes shut {
+  from {
+    transform: scaleX(0.13);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes spill {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+@keyframes unspill {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.presenter {
+  position: absolute;
+  z-index: 0;
+  bottom: 56.6%;
+  left: 50%;
+  width: 14.5cqh;
+  filter: drop-shadow(0 0 3cqh rgb(255 205 120 / 0.7));
+  transform: translateX(-50%);
+  animation: emerge 1.1s 0.5s both;
+}
+
+@keyframes emerge {
+  from {
+    opacity: 0;
+    filter: brightness(0.1);
+    transform: translateX(-50%) scale(0.86);
+  }
+}
+
+/* ---------- as cadeiras ---------- */
+.chair {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--y) * 1cqh);
+  left: calc(50% + var(--x) * 1cqh);
+  width: calc(var(--w) * 0.96);
+  height: calc(var(--w) * 1.9);
+  background: linear-gradient(100deg, #8a5f38, #4f321c 22% 80%, #6d4828);
+  border: 0.3cqh solid #24150b;
+  border-radius: 50% 50% 0 0 / 24% 24% 0 0;
+  box-shadow: inset 0 0.5cqh 0 rgb(255 226 170 / 0.45), 0 0 2.4cqh rgb(30 18 10 / 0.55);
+  transform: translate(-50%, -52%);
+}
+
+/* o estofado, no mesmo arco do encosto */
+.chair::before {
+  content: '';
+  position: absolute;
+  inset: 8% 15% 0;
+  background: linear-gradient(to bottom, #7c2a33, #571b23 60%, #35100f);
+  border-radius: 50% 50% 0 0 / 20% 20% 0 0;
+  box-shadow: inset 0 0 1.2cqh rgb(0 0 0 / 0.55), 0 0 0 0.2cqh rgb(196 152 92 / 0.55);
+}
+
+/* ---------- quem entra ---------- */
+.guest {
+  --px: var(--x);
+  --py: var(--y);
+  --back: var(--row);
+  position: absolute;
+  z-index: calc(4 - var(--back) * 2);
+  top: calc(var(--py) * 1cqh);
+  left: calc(50% + var(--px) * 1cqh);
+  width: var(--w);
+  translate: -50% -50%;
+  transform: translate(0, 0) scale(calc(1 - var(--back) * 0.05));
+  transition: transform 0.7s var(--ease), filter 0.7s var(--ease);
+}
+
+.guest :global(div) > div,
+.presenter > div {
+  background: linear-gradient(#33251b, #1a110c) center / 86% 92% no-repeat;
+}
+
+.gait > div,
+.ghost > div,
+.presenter > div {
+  width: 100%;
+}
+
+/* surge contra a luz do corredor, desce o patamar e vai até o lugar */
+.walking {
+  animation: enter 2s var(--wait) cubic-bezier(0.35, 0.1, 0.3, 1) both;
+}
+
+@keyframes enter {
+  0% {
+    opacity: 0;
+    filter: brightness(0);
+    transform: translate(calc(var(--px) * -1cqh), calc((var(--door) - var(--py)) * 1cqh)) scale(0.52);
+  }
+  14% {
+    opacity: 1;
+  }
+  26% {
+    filter: brightness(0.06);
+    transform: translate(calc(var(--px) * -1cqh), calc((var(--door) - var(--py)) * 1cqh)) scale(0.72);
+  }
+  48% {
+    filter: brightness(1);
+    transform: translate(calc(var(--px) * -0.8cqh), calc((var(--door) + 9 - var(--py)) * 1cqh)) scale(0.82);
+  }
+}
+
+/* o passo de quem anda */
+.walking .gait {
+  animation: gait 0.34s calc(var(--wait) + 0.65s) 3 ease-in-out;
+}
+
+@keyframes gait {
+  50% {
+    transform: translateY(-4%) rotate(1deg);
+  }
+}
+
+/* a aflição: quem não tira os olhos da porta */
+.watching,
+.feigning {
+  z-index: 9;
+  transform: translate(0, -12%) scale(1.34);
+  filter: drop-shadow(0 0 2.6cqh rgb(255 226 160 / 0.9));
+}
+
+.feigning {
+  filter: drop-shadow(0 0 2.8cqh rgb(236 66 50));
+}
+
+.aside {
+  filter: brightness(0.55);
+}
+
+/* ---------- a mesa posta ---------- */
+.table {
+  --size: var(--wide-table);
+  position: absolute;
+  z-index: 7;
+  inset: 0;
+}
+
+.cloth,
+.drop {
+  position: absolute;
+  left: 50%;
+  width: calc(var(--size) * 1cqh);
+  transform: translateX(-50%);
+}
+
+.cloth {
+  top: var(--top);
+  height: 11cqh;
+  background: linear-gradient(to bottom, #b9b3a2, #efe9d8 45%, #fdf9ec);
+  clip-path: polygon(3% 0, 97% 0, 100% 100%, 0 100%);
+}
+
+.drop {
+  top: calc(var(--top) + 10.9cqh);
+  bottom: 0;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.25), transparent 14%, rgb(40 26 16 / 0.35) 90%),
+    repeating-linear-gradient(90deg, #d8d1be 0, #f0eadb 3.4cqh, #bfb7a4 6.2cqh, #d8d1be 8cqh);
+  border-top: 0.35cqh solid #fffdf4;
+  mask: linear-gradient(#000 45%, transparent 96%);
+}
+
+.plate,
+.candle {
+  position: absolute;
+  left: calc(50% + var(--x) * 1cqh);
+}
+
+.plate {
+  top: calc(var(--top) + 3.6cqh);
+  width: calc(var(--w) * 0.66);
+  height: 3.6cqh;
+  background: radial-gradient(ellipse at 50% 42%, #fffef8 0 42%, #d9cfb8 46% 52%, #f6f0e0 56% 84%, #b78f45 88%);
+  border-radius: 50%;
+  box-shadow: 0 0.6cqh 0.9cqh rgb(70 54 34 / 0.55);
+  transform: translateX(-50%);
+}
+
+.candle {
+  top: calc(var(--top) + 7.2cqh);
+  width: 5cqh;
+  height: 10cqh;
+  /* a vela e o pratinho dela */
+  background:
+    linear-gradient(90deg, #b3a382, #fffbee 40%, #c2b18d) 50% 0 / 1.4cqh calc(100% - 1.3cqh) no-repeat,
+    radial-gradient(closest-side, #ecd08c 0 50%, #98742f 94%, transparent) 50% 100% / 5cqh 2cqh no-repeat;
+  transform: translate(-50%, -100%);
+}
+
+.candle::before,
+.candle::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+}
+
+.candle::before {
+  width: 1.7cqh;
+  height: 3.7cqh;
+  background: radial-gradient(ellipse at 50% 75%, #fffbe6, #f9bd55 55%, #dd701f);
+  border-radius: 50% 50% 45% 45% / 72% 72% 30% 30%;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  animation: sway 1.9s ease-in-out infinite alternate;
+}
+
+/* a fumaça de quando ela se apaga */
+.candle::after {
+  width: 1.4cqh;
+  height: 15cqh;
+  background: linear-gradient(to top, rgb(238 236 230 / 0.75), transparent);
+  border-radius: 50%;
+  opacity: 0;
+  filter: blur(0.5cqh);
+}
+
+@keyframes sway {
+  from {
+    scale: 1 1.05;
+    rotate: -3deg;
+  }
+  to {
+    scale: 0.92 0.96;
+    rotate: 3deg;
+  }
+}
+
+/* ---------- a notícia ---------- */
+.mood {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* todos desceram: o sol ganha o salão */
+.warm .mood {
+  background: radial-gradient(ellipse 80% 90% at 50% 40%, rgb(255 206 120 / 0.55), transparent 78%);
+  mix-blend-mode: soft-light;
+  opacity: 1;
+  animation: dawn 2s var(--news) both;
+}
+
+.warm .beams {
+  opacity: 0.9;
+}
+
+@keyframes dawn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* a porta não abre mais: o salão esfria, e a luz fica só na cadeira vazia */
+.cold .mood {
+  background: radial-gradient(ellipse 34cqh 52cqh at 50% 54%, rgb(196 212 220 / 0.35), rgb(74 90 106 / 0.86) 72%, rgb(40 51 63 / 0.93));
+  mix-blend-mode: multiply;
+  opacity: 1;
+  animation: dawn 1.8s calc(var(--news) + 0.9s) both;
+}
+
+.cold .beams {
+  opacity: 0.12;
+}
+
+.cold .candle::before {
+  opacity: 0;
+  animation: snuff 0.4s calc(var(--missing) - 0.5s) both;
+}
+
+.cold .candle::after {
+  animation: smoke 5s calc(var(--missing) - 0.4s) both;
+}
+
+@keyframes snuff {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes smoke {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0.15);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-20%, -8cqh) scale(2.8, 1.15);
+  }
+}
+
+/* quem não vem: a cadeira ganha um nome */
+.ghost {
+  z-index: 11;
+  transform: translate(0, -8%) scale(1.3);
+  filter: drop-shadow(0 0 3.4cqh rgb(214 232 240 / 0.7));
+  animation: haunt 2s var(--missing) both;
+}
+
+@keyframes haunt {
+  from {
+    opacity: 0;
+    filter: blur(1.6cqh) brightness(2.2);
+  }
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  background: linear-gradient(to top, #0b0806, transparent 12%), radial-gradient(ellipse 96% 110% at 50% 46%, transparent 66%, rgb(8 5 3 / 0.55) 100%);
+}
+
+.onlyNarrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .scene {
+    --w: calc(var(--narrow) * 1cqh);
+    --door: 25;
+    --top: 67cqh;
+  }
+
+  .guest {
+    --px: var(--nx);
+    --py: var(--ny);
+    --back: var(--nrow);
+  }
+
+  .table {
+    --size: var(--narrow-table);
+  }
+
+  .onlyWide {
+    display: none;
+  }
+
+  .onlyNarrow {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set,
+  .leaf,
+  .spill,
+  .presenter,
+  .walking,
+  .walking .gait,
+  .mood,
+  .ghost,
+  .candle::before,
+  .candle::after {
+    animation: none !important;
+  }
+
+  .waiting .leaf,
+  .presenting .leaf {
+    transform: scaleX(0.13);
+  }
+}

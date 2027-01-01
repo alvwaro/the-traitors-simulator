@@ -22,6 +22,9 @@ export function todayOf(s: Recorded): DayHistory {
   return s.history.days.find((d) => d.day.number === s.state.day)!;
 }
 
+/** A história da fase de agora, sem as conversas do jogador. */
+export const storyOf = (s: Recorded): SimulationEventRecord[] => todayOf(s).events.filter((e) => e.phase === s.state.phase && e.kind !== 'PLAYER' && e.kind !== 'REACTION');
+
 export const nameOf = (s: Recorded, id: string): string => s.history.players.find((p) => p.id === id)!.name;
 
 /** As linhas no formato em que a API devolve os acontecimentos da fase de agora. */
@@ -77,6 +80,13 @@ export function selection(mode: 'automatic' | 'player', host: Host = ALAN, role:
     const seen = me ? mine : traitors.map(tap);
     return eventsFrom(s, [...before, steps[0], steps[1], ...seen, steps[2], ...after]);
   });
+}
+
+/** O café já simulado, com alguém que não desceu. Sem o drama, a história vem inteira. */
+export function breakfast(mode: 'automatic' | 'player', { host = null, drama = false }: { host?: Host | null; drama?: boolean } = {}): Recorded {
+  const s = recorded(mode, (r) => r.state.phase === 'BREAKFAST' && r.state.phaseSimulated && !r.state.player?.canTalk && todayOf(r).events.some((e) => e.kind === 'MURDER'), host);
+  s.state.season.drama = drama;
+  return s;
 }
 
 /** Uma fala só, de um momento depois da abertura. */

@@ -3,7 +3,6 @@ import { useServices } from '../../../app/services';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmModal } from '../../../components/ui/Modal';
 import { phaseLabel } from '../../../domain/labels';
-import type { GameState } from '../../../domain/models';
 import { currentLabel } from '../../../domain/special';
 import { manualMoment } from '../../../domain/moments';
 import { nextPhase } from '../../../domain/phaseTrack';
@@ -13,7 +12,7 @@ import { toRoman } from '../../../lib/format';
 import { useGame } from '../context/GameContext';
 import { useMoment } from '../context/MomentContext';
 import { useDrama } from '../drama/DramaContext';
-import { EliminationReveal, type Elimination } from './EliminationReveal';
+import { EliminationReveal, newElimination, type Elimination } from './EliminationReveal';
 import styles from './AdvanceBar.module.css';
 import { fireAndForget } from '../../../lib/async';
 
@@ -53,19 +52,11 @@ export function AdvanceBar() {
   // Drama: só dá para avançar depois de ver toda a história do momento.
   const telling = !!drama && !drama.done;
 
-  /** Mostra a saída de quem foi eliminado nesta fase (banido na mesa, morto na torre). No drama, ela vem na história. */
-  function revealNewEliminations(after: GameState) {
-    if (drama) return;
-    const before = new Set(state.eliminatedPlayers.map((p) => p.id));
-    const out = after.eliminatedPlayers.filter((p) => !before.has(p.id));
-    const last = out.at(-1);
-    if (last && last.status !== 'ACTIVE') setRevealed({ player: last, kind: last.status, role: last.role, roleHidden: last.roleHidden });
-  }
-
   async function handleSimulate() {
     const result = await simulate.run();
     if (!result) return;
-    revealNewEliminations(result);
+    // No drama, quem morreu na torre aparece na própria história.
+    if (!drama) setRevealed(newElimination(state, result));
     refresh();
   }
 

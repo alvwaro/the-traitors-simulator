@@ -53,6 +53,19 @@ export interface LastTable {
   revealed?: boolean;
   /** Votos da primeira rodada. */
   votes: { voterId: string; targetId: string }[];
+  /** Votos da revotação, se houve empate. */
+  revote?: { voterId: string; targetId: string }[];
+}
+
+/** Os nomes que alguém escreveu na última mesa: o da primeira rodada e, se votou de novo no empate, o da revotação. */
+export function namesWritten({ votes, revote = [] }: LastTable, voterId: string): string[] {
+  return [...votes, ...revote].filter((v) => v.voterId === voterId).map((v) => v.targetId);
+}
+
+/** Os dois escreveram o mesmo nome em todas as rodadas em que votaram? */
+function wroteTheSame(mine: readonly string[], theirs: readonly string[]): boolean {
+  const rounds = Math.min(mine.length, theirs.length);
+  return rounds > 0 && mine.slice(0, rounds).every((id, round) => id === theirs[round]);
 }
 
 /** Momentos em que alguém pode vir falar a sós com o jogador. */
@@ -110,8 +123,8 @@ interface ApproachContext {
   pick: (lines: readonly string[]) => string;
   add: AddCandidate;
   lastTable?: LastTable;
-  /** Em quem o jogador votou na última mesa. */
-  humanVote?: string;
+  /** Os nomes que o jogador escreveu na última mesa (ver `namesWritten`). */
+  humanNames: readonly string[];
   banished?: SimPlayer;
   events: NarratedEvent[];
   invites: HumanInvite[];
@@ -188,7 +201,7 @@ function approachContext(input: ApproachInput, npcs: SimPlayer[], events: Narrat
       if (score > 0) candidates.push({ kind, npc, score, run });
     },
     lastTable,
-    humanVote: lastTable?.votes.find((v) => v.voterId === human.id)?.targetId,
+    humanNames: lastTable ? namesWritten(lastTable, human.id) : [],
     banished: lastTable ? input.byId.get(lastTable.banishedId) : undefined,
     events,
     invites,
@@ -290,7 +303,7 @@ function gossipRule(ctx: ApproachContext): void {
     if (fi.liking < 55 && !matrix.isAllied(informer.id, human.id)) continue;
     const { subject, lie } = gossipSubject(ctx, informer);
     if (!subject) continue;
-    const votedYou = lastTable?.votes.some((v) => v.voterId === subject.id && v.targetId === human.id);
+    const votedYou = !!lastTable && namesWritten(lastTable, subject.id).includes(human.id);
     add('gossip', informer, (lie ? 30 : toHuman(subject).hatred * 0.5) + fi.liking * 0.3 + (votedYou ? 12 : 0), () => {
       matrix.adjust(informer.id, human.id, { trust: 2 });
       say(pick(votedYou ? APPROACH_GOSSIP_VOTED : APPROACH_GOSSIP_DISLIKE), PhraseTone.SUSPICION, [informer, human, subject]);
@@ -365,11 +378,11 @@ function tooNiceRule({ input, npcs, toHuman, add, say, pick }: ApproachContext):
 }
 
 /** Tirar satisfação: quem te odeia, quem você acusou ou em quem você votou (e sobreviveu). */
-function confrontRule({ input, npcs, toHuman, add, say, pick, humanVote }: ApproachContext): void {
+function confrontRule({ input, npcs, toHuman, add, say, pick, humanNames }: ApproachContext): void {
   const { matrix, human, memory } = input;
   for (const npc of npcs) {
     const f = toHuman(npc);
-    const voted = humanVote === npc.id;
+    const voted = humanNames.includes(npc.id);
     const accused = memory.accused?.includes(npc.id);
     if (f.hatred < 50 && !voted && !accused) continue;
     add('confront', npc, f.hatred * 0.9 + (voted || accused ? 20 : 0) * (0.6 + npc.traits.aggression / 125), () => {
@@ -410,11 +423,11 @@ function voteFalloutRule(ctx: ApproachContext): void {
 }
 
 function voteFalloutFor(ctx: ApproachContext, npc: SimPlayer, lastTable: LastTable, banished: SimPlayer): void {
-  const { input, toHuman, add, say, pick, humanVote } = ctx;
+  const { input, toHuman, add, say, pick, humanNames } = ctx;
   const { matrix, human } = input;
   const f = toHuman(npc);
-  const theirVote = lastTable.votes.find((v) => v.voterId === npc.id)?.targetId;
-  const votedBanished = humanVote === banished.id;
+  const theirNames = namesWritten(lastTable, npc.id);
+  const votedBanished = humanNames.includes(banished.id);
   if (votedBanished && !lastTable.traitor && matrix.get(npc.id, banished.id).liking >= 60) {
     add('vote', npc, 35 + matrix.get(npc.id, banished.id).liking * 0.3, () => {
       matrix.adjust(npc.id, human.id, { trust: -4, hatred: 3 });
@@ -425,9 +438,9 @@ function voteFalloutFor(ctx: ApproachContext, npc: SimPlayer, lastTable: LastTab
       matrix.adjust(npc.id, human.id, { trust: 3 });
       say(pick(APPROACH_FALLOUT_TRAITOR), PhraseTone.FRIENDLY, [npc, human, banished]);
     });
-  } else if (theirVote === human.id && f.liking >= 50) {
+  } else if (theirNames.includes(human.id) && f.liking >= 50) {
     add('vote', npc, 22 + f.liking * 0.2, () => say(pick(APPROACH_FALLOUT_EXPLAIN), PhraseTone.DEFENSE, [npc, human]));
-  } else if (humanVote && theirVote === humanVote && f.trust >= 50) {
+  } else if (wroteTheSame(humanNames, theirNames) && f.trust >= 50) {
     add('vote', npc, 15 + f.trust * 0.15, () => {
       matrix.adjust(npc.id, human.id, { trust: 2 });
       say(pick(APPROACH_FALLOUT_TOGETHER), PhraseTone.ALLIANCE, [npc, human]);

@@ -7,6 +7,7 @@ import { drawVotes, keepRevoteRule } from '../../../domain/votes';
 import { DayChronicle } from '../../history/components/DayChronicle';
 import { FakeApi, findSnapshot, fixtures, type Snapshot } from '../../../test/fakeApi';
 import { renderApp, settled } from '../../../test/render';
+import { counting, leaving, passAct, passActs, reduceMotion, scene } from '../../../test/stage';
 import { loneLayout, pairLayout, waitingLayout } from '../story/ChestsScene';
 import { nameLines } from '../story/storyParts';
 import { StoryCard } from '../story/StoryCard';
@@ -21,7 +22,7 @@ const today = (s: Moment) => s.history.days.find((d) => d.day.number === s.state
 
 /** API falsa que guarda a mesa registrada na história (a tela recarrega e mostra o resultado). */
 class RecordingApi extends FakeApi {
-  override post<T>(path: string, body?: unknown): Promise<T> {
+  override async post<T>(path: string, body?: unknown): Promise<T> {
     if (/phase\/(endgame-)?round-table$/.test(path)) {
       const sent = body as Body;
       const history = structuredClone((this.history ?? this.snapshot.history) as SeasonHistory);
@@ -42,6 +43,8 @@ class RecordingApi extends FakeApi {
       day.roundTables = [...day.roundTables, record];
       history.players = history.players.map((p) => (p.id === sent.banishedPlayerId ? { ...p, status: 'BANISHED' } : p));
       this.history = history;
+      await super.post<T>(path, body);
+      return structuredClone(record) as T;
     }
     return super.post<T>(path, body);
   }
@@ -61,9 +64,7 @@ const lastCall = (api: FakeApi, path: RegExp) => api.calls.filter((c) => c.metho
 const lastArt = () => (vi.mocked(domToPng).mock.calls.at(-1)?.[0] as HTMLElement | undefined)?.textContent ?? '';
 
 // Menos movimento: os baús abrem na hora (sem esperar a animação).
-beforeEach(() => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-});
+beforeEach(reduceMotion);
 afterEach(() => vi.unstubAllGlobals());
 
 describe('revotação no quadro de votos', () => {
@@ -275,13 +276,18 @@ describe('Baús do Acaso no modo manual', () => {
     expect(body.banishedPlayerId).toBe(emptyChestOwner(body.chests));
     expect(body.votes.filter((v) => v.round === 2).map((v) => v.voterId)).toEqual([p2.id, p3.id]);
 
-    // A tela abre os baús e só então revela o banido (o fluxo normal de banimento).
+    // A mesa registrada é contada do começo: a votação, a revotação, os baús e, só então, a saída.
     const banished = [p0, p1].find((p) => p.id === body.banishedPlayerId)!;
-    const proceed = await screen.findByRole('button', { name: 'Continuar' });
-    const reveal = proceed.closest('[role="dialog"]') as HTMLElement;
-    expect(within(reveal).getByText(`${banished.name} foi banido(a)`)).toBeInTheDocument();
-    await user.click(proceed);
-    expect(screen.getByText('Os Baús do Acaso foram abertos')).toBeInTheDocument();
+    const chests = () => screen.queryByText('Os Baús do Acaso foram abertos');
+    expect(await screen.findByRole('region', { name: 'A votação' })).toBeInTheDocument();
+    await passAct(user);
+    expect(scene(/^Revotação entre/)).toBeInTheDocument();
+    expect(chests()).not.toBeInTheDocument();
+    await passAct(user);
+    await waitFor(() => expect(leaving()).toBeInTheDocument());
+    expect(within(leaving()!).getByText(`${banished.name} foi banido(a)`)).toBeInTheDocument();
+    await passAct(user);
+    expect(chests()).toBeInTheDocument();
     expect(screen.getByText(`${chestLabel(body.chests.find((c) => c.empty)!.chest)} · Vazio · banido(a)`)).toBeInTheDocument();
     expect(screen.getByText('O empate persistiu e o baú vazio decidiu.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Gerar imagem' })).not.toBeInTheDocument();
@@ -317,7 +323,12 @@ describe('Baús do Acaso no modo manual', () => {
     expect(body.chests.map((c) => c.playerId)).toEqual(players.map((p) => p.id));
     expect(body.chests.filter((c) => c.empty)).toHaveLength(1);
     expect(body.banishedPlayerId).toBe(emptyChestOwner(body.chests));
-    await waitFor(() => expect(screen.getByText('Os Baús do Acaso foram abertos')).toBeInTheDocument());
+    // As escolhas no fogo, os votos, os baús e a saída; depois, o resumo da rodada.
+    await waitFor(() => expect(counting()).toBeInTheDocument());
+    await passActs(user);
+    await waitFor(() => expect(leaving()).toBeInTheDocument());
+    await passAct(user);
+    expect(screen.getByText('Os Baús do Acaso foram abertos')).toBeInTheDocument();
   });
 
   it('modo automático: os baús aparecem abertos, sem botão de arte', async () => {
@@ -328,8 +339,10 @@ describe('Baús do Acaso no modo manual', () => {
       { id: 'c0', chest: 0, playerId: other.id, empty: false },
       { id: 'c1', chest: 1, playerId: table.banishedPlayerId!, empty: true },
     ];
-    await open(snapshot);
-    expect(await screen.findByText('Os Baús do Acaso foram abertos')).toBeInTheDocument();
+    const { user } = await open(snapshot);
+    expect(screen.queryByText('Os Baús do Acaso foram abertos')).not.toBeInTheDocument();
+    await passActs(user);
+    expect(screen.getByText('Os Baús do Acaso foram abertos')).toBeInTheDocument();
     expect(screen.getByText('Baú cinza-azulado · Escudo')).toBeInTheDocument();
     expect(screen.getByText('Baú vinho · Vazio · banido(a)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Estilizar baús|Gerar imagem/ })).not.toBeInTheDocument();

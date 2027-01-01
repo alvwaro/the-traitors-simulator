@@ -201,6 +201,7 @@ export const COMMON_EVENTS: readonly GameEvent[] = [
   { name: 'A Missão', description: 'Uma prova por dia para encher o prêmio e, às vezes, ganhar escudos. Cada missão tem imprevistos e relógio: pode render tudo ou nada.' },
   asEvent(DYNAMICS.TEMPTATION),
   { name: 'A Mesa Redonda', description: 'Debate, acusações e votos. O mais votado é banido(a) e revela o papel; empate leva a uma revotação.' },
+  asEvent(DYNAMICS.RIVALRY),
   { name: 'A Torre', description: 'Os Traidores escolhem quem assassinar. Com poucos Traidores, podem recrutar um Fiel ou dar um ultimato: juntar-se a eles ou morrer.' },
   asEvent(DYNAMICS.PARDON),
   asEvent(DYNAMICS.SECRET_BONDS),

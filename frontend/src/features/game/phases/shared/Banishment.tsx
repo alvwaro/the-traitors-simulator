@@ -1,10 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { PortraitGrid } from '../../../../components/player/PortraitGrid';
-import type { Player, RoundTableRecord } from '../../../../domain/models';
+import type { Player } from '../../../../domain/models';
 import { persistentTie, tally } from '../../../../domain/votes';
 import { cx } from '../../../../lib/cx';
 import type { VoteDraft } from '../../../../services/api/PhaseService';
-import type { Elimination } from '../../components/EliminationReveal';
 import { VoteBoard } from './VoteBoard';
 import styles from './Shared.module.css';
 
@@ -119,9 +118,4 @@ function RevealChoice({ ballot }: Readonly<{ ballot: Ballot }>) {
       {!ballot.revealRole && <p className={styles.hint}>A mesa não fica sabendo se era Traidor(a) ou Fiel. O papel aparece no fim do jogo.</p>}
     </div>
   );
-}
-
-/** A revelação de quem a mesa baniu: o papel que a API revelou (ou o que a tela já sabia) ou, sem revelação, o segredo. */
-export function banishmentOf(player: Player, record: RoundTableRecord): Elimination {
-  return { player, kind: 'BANISHED', role: record.revealedRole ?? player.role, roleHidden: record.revealedRole === null };
 }

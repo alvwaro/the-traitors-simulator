@@ -1,3 +1,5 @@
+import { isTruthOpening } from '@traitors/shared';
+import { tellsBanishment } from '../../../domain/departures';
 import type { Player, RoundTableRecord, SimulationEventRecord } from '../../../domain/models';
 import { isTalk } from '../../../domain/events';
 import { cx } from '../../../lib/cx';
@@ -6,10 +8,10 @@ import { EventFeed } from './EventFeed';
 import styles from './Auto.module.css';
 
 /** A narração que abre cada etapa da reta final (ver SimulationEngine.endgame). */
-const STAGE_START: readonly [kind: Stage['kind'], start: RegExp][] = [
-  ['TABLE', /^A última mesa redonda/],
-  ['FIRE', /^O Fogo da Verdade/],
-  ['REVEAL', /^(Unanimidade no Fogo da Verdade|Fim do jogo)/],
+const STAGE_START: readonly [kind: Stage['kind'], opens: (text: string) => boolean][] = [
+  ['TABLE', (text) => text.startsWith('A última mesa redonda')],
+  ['FIRE', (text) => text.startsWith('O Fogo da Verdade')],
+  ['REVEAL', isTruthOpening],
 ];
 
 interface Stage {
@@ -26,7 +28,7 @@ function stagesOf(events: readonly SimulationEventRecord[]): { stages: Stage[]; 
   let loose: SimulationEventRecord[] = [];
   let fires = 0;
   for (const e of events) {
-    const kind = e.kind === 'NARRATION' ? STAGE_START.find(([, start]) => start.test(e.text))?.[0] : undefined;
+    const kind = e.kind === 'NARRATION' ? STAGE_START.find(([, opens]) => opens(e.text))?.[0] : undefined;
     const current = stages.at(-1);
     if (kind) {
       if (kind === 'FIRE') fires++;
@@ -37,7 +39,7 @@ function stagesOf(events: readonly SimulationEventRecord[]): { stages: Stage[]; 
       loose.push(e);
     } else {
       current.events.push(e);
-      if (e.text.includes('{user} foi banido(a)')) current.outId = e.playerIds[0];
+      if (tellsBanishment(e)) current.outId = e.playerIds[0];
     }
   }
   return { stages, loose };

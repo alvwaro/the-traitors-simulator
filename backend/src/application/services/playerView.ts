@@ -1,3 +1,4 @@
+import { rivalryPlaysLeft } from '@traitors/shared';
 import { Day, endgameRounds, isEndgameDecided, MissionProps, MissionRewardProps, Player, PlayerProps, Season, SimulationEventProps, TraitorMeetingProps } from '../../domain/entities';
 import { GamePhase, MurderOutcome, PlayerRole, PlayerStatus, SimulationEventKind } from '../../domain/enums';
 import {
@@ -13,6 +14,8 @@ import {
   placeInRooms,
   REASON_TEXT,
   RelationshipMatrix,
+  rivalryOf,
+  rivalryWaiting,
   seerDinnerTonight,
   seerNewsToday,
   SimulationFlags,
@@ -119,12 +122,16 @@ export function visibleMission(mission: MissionProps, viewer: Viewer): MissionPr
   return { ...mission, rewards, shieldsHidden: rewards.length === 0 && mission.rewards.length > 0 };
 }
 
+/** O que é só conversa entre os outros: as falas da biblioteca de frases e o bate-boca de um embate. */
+const PHRASE_KINDS: readonly SimulationEventKind[] = [SimulationEventKind.DIALOGUE, SimulationEventKind.CLASH];
+
 /**
- * Falas desligadas (foco nas eliminações): somem as falas da biblioteca de frases, menos as que envolvem
- * o jogador humano (quem o acusa, quem fala com ele). As conversas dele, convites e aproximações continuam.
+ * Falas desligadas (foco nas eliminações): somem as conversas dos outros, menos as que envolvem o jogador humano
+ * (quem o acusa, quem fala com ele). As conversas dele, convites e aproximações continuam, e os dois nomes de um
+ * embate também: é neles que os votos vão cair.
  */
 export function withoutPhrases(events: readonly SimulationEventProps[], humanId: string | undefined): SimulationEventProps[] {
-  return events.filter((e) => e.kind !== SimulationEventKind.DIALOGUE || (!!humanId && e.playerIds.includes(humanId)));
+  return events.filter((e) => !PHRASE_KINDS.includes(e.kind) || (!!humanId && e.playerIds.includes(humanId)));
 }
 
 /**
@@ -158,13 +165,17 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
   const phase = season.currentPhase;
   const active = players.filter((p) => p.isActive());
   const events = day && phase ? (await repos.simulationEvents.findByDay(day.id)).filter((e) => e.phase === phase).map((e) => e.toJSON()) : [];
-  const simulated = events.some(isScene);
   const offer = pendingOffer(season, season.currentDay);
   const playing = human.isActive() && season.isInProgress() && !!day && !!phase;
   const traitors = active.filter((p) => p.isTraitor());
   const faithful = active.filter((p) => !p.isTraitor());
   const flags = season.simState as SimulationFlags;
   const today = season.currentDay ?? 0;
+  const activeIds = active.map((p) => p.id);
+  // Rivalidade Mortal: a mesa já começou, mas os votos ainda esperam o jogador.
+  const waitingTable = phase === GamePhase.ROUND_TABLE && !!rivalryWaiting(flags, today);
+  const simulated = !waitingTable && events.some(isScene);
+  const clash = playing && waitingTable ? rivalryOf(flags, today, activeIds) : undefined;
   // O dia se divide em momentos (ver moments.ts); a chegada, a mesa e a noite têm duas partes.
   const stage = flags.human?.stage?.day === today && flags.human.stage.phase === phase ? flags.human.stage : undefined;
   const used = events.filter((e) => e.kind === SimulationEventKind.PLAYER).length - (stage?.offset ?? 0);
@@ -210,7 +221,7 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
     else if (pardon) need = 'PARDON';
     else if (tie) need = 'REVOTE';
     else if (phase === GamePhase.BREAKFAST && !simulated && flags.seer?.seerId === human.id && seerNewsToday(flags, today)) need = 'SEER_ANNOUNCE';
-    else if (phase === GamePhase.ROUND_TABLE && !simulated && atTheTable && special !== 'FIRE_CIRCLE') need = 'VOTE';
+    else if (phase === GamePhase.ROUND_TABLE && !simulated && atTheTable && special !== 'FIRE_CIRCLE') need = clash && rivalryPlaysLeft(clash.used) > 0 ? 'RIVALRY' : 'VOTE';
     else if (phase === GamePhase.ENDGAME_ROUND_TABLE && finalOpen && flags.pendingFire?.day === today) need = 'FIRE_VOTE';
     else if (phase === GamePhase.ENDGAME_ROUND_TABLE && finalOpen) need = finalStage === 'TABLE' ? 'VOTE' : 'FINAL_TABLE';
     else if (towerNeed) need = 'TOWER';
@@ -224,7 +235,6 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
 
   // Alianças do jogador (cada uma um grupo) e quem o(a) chamou neste momento.
   // A cópia de `alliances` não é gravada: aqui só se lê.
-  const activeIds = active.map((p) => p.id);
   const matrix = playing ? new RelationshipMatrix(await repos.relationships.findBySeason(season.id)) : null;
   const book = matrix ? new AllianceBook(matrix, { alliances: flags.alliances }, activeIds) : null;
   const alliances = book ? book.of(human.id).map((g) => ({ id: g.id, memberIds: g.memberIds.filter((id) => id !== human.id) })) : [];
@@ -262,6 +272,7 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
         : null,
     chestPick: chests ? { total: chests.order.length, taken: chests.picks } : null,
     pardon: pardon ? { targetId: pardon.targetId } : null,
+    rivalry: clash ? { ids: [...clash.ids], playsLeft: rivalryPlaysLeft(clash.used), used: [...clash.used], declaredId: clash.declaredId ?? null } : null,
     holdsPardon: playing && flags.pardon?.day === today && flags.pardon.holderId === human.id && !flags.pardon.resolved,
     rooms: roomsOpen ? await roomsView(repos, season, human.id, day, phase) : null,
     tiedIds: tie ? tie.tiedIds.filter((id) => id !== human.id) : [],
@@ -283,7 +294,8 @@ export async function buildPlayerView(repos: Repositories, season: Season, playe
     spectator: !viewer.hide,
     interactionLimit: season.interactionLimit,
     interactionsLeft: left,
-    canTalk: talkWindow && left > 0 && !tie && !missionPending && !chests && !pardon,
+    // Durante o embate, só existe o embate: as conversas voltam quando o jogador já disse o que tinha a dizer.
+    canTalk: talkWindow && left > 0 && !tie && !missionPending && !chests && !pardon && need !== 'RIVALRY',
     towerTalk,
     allowedActions: actionsFor(phase, towerTalk),
     need,

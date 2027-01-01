@@ -100,7 +100,7 @@ describe('dinâmicas do roteiro', () => {
   });
 
   it('resume o roteiro em poucas palavras', () => {
-    expect(planSummary(base, 'AUTOMATIC')).toBe('missões: EUA · 3ª temporada, 7 dinâmicas');
+    expect(planSummary(base, 'AUTOMATIC')).toBe('missões: EUA · 3ª temporada, 8 dinâmicas');
     const own: PlanDraft = { ...base, plan: { ...base.plan, missions: [{ missionId: wickerMen.id, shields: 'SEASON' }], dynamics: { PARDON: {} } } };
     expect(planSummary(own, 'AUTOMATIC')).toBe('1 missão escolhida, 1 dinâmica');
     expect(planSummary({ ...own, plan: { ...own.plan, dynamics: { ROOMS: { moves: 1, hints: true } } } }, 'AUTOMATIC')).toBe('1 missão escolhida, sem dinâmicas');

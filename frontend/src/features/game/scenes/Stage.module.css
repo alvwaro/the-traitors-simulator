@@ -1,8 +1,14 @@
-/* as cenas de abertura: a imagem de ponta a ponta do painel e a legenda embaixo */
+/* as cenas: a imagem de ponta a ponta do painel e a legenda embaixo */
 .stage {
   margin: 0 -2rem 1.5rem;
   background: #0b0806;
   border-block: 1px solid var(--border);
+}
+
+.waiting *,
+.waiting *::before,
+.waiting *::after {
+  animation-play-state: paused !important;
 }
 
 /* o quadro: formato de cinema (quadrado no celular), baixo o bastante para a legenda e o botão caberem na janela junto com ele */
@@ -47,7 +53,6 @@
   font-style: italic;
   color: var(--text-muted);
   text-wrap: balance;
-  animation: appear 0.7s both;
 }
 
 .speech {
@@ -60,6 +65,7 @@
   text-wrap: balance;
 }
 
+.action span,
 .speech span {
   animation: appear 0.6s both;
 }
@@ -90,6 +96,16 @@
   text-underline-offset: 0.25em;
 }
 
+/* o papel, dito em voz alta ou enfim revelado: na cor dele */
+.truth .speech {
+  font-size: clamp(1.7rem, 1.2rem + 1.9vw, 2.5rem);
+  color: var(--faithful);
+}
+
+.truth.traitor .speech {
+  color: #f08a7c;
+}
+
 .secrecy {
   font-size: 0.72rem;
   font-weight: 700;
@@ -106,6 +122,12 @@
 .review > section {
   margin-top: 1rem;
   text-align: left;
+}
+
+/* na final, a cena que se pode ver de novo */
+.replay {
+  margin-top: 1.6rem;
+  text-align: center;
 }
 
 @keyframes appear {
@@ -132,7 +154,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .action,
+  .action span,
   .speech span {
     animation: none;
   }

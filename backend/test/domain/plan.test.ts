@@ -168,7 +168,7 @@ describe('o motor só faz o que está no roteiro', () => {
     matrix.setAllied(players[3].id, players[4].id, true);
   };
 
-  it('a tentação, os segredos, a confissão, as desistências e os caixões acontecem com a dinâmica e somem sem ela', () => {
+  it('a tentação, os segredos, a confissão, as desistências, os caixões e os embates acontecem com a dinâmica e somem sem ela', () => {
     const wheel = missionById('US_S1/wheel')!;
     const context = { originalTraitors: 3, recruitmentsSoFar: 0, declinedIds: [], recruitedLastNight: false };
     const scenes: [keyof SeasonDynamics, Parameters<typeof tries>[1], Parameters<typeof tries>[2]?, number?][] = [
@@ -177,6 +177,7 @@ describe('o motor só faz o que está no roteiro', () => {
       ['WITHDRAWALS', (engine) => !!engine.breakfast({}).withdrawnId],
       ['COFFINS', (engine, flags) => (engine.traitorsMeeting(context), !!flags.coffins)],
       ['CONFESSION', (engine, flags) => (engine.endgame(), !!flags.confessionUsed), fond, 5],
+      ['RIVALRY', (engine, flags) => (engine.roundTable(), !!flags.rivalry)],
     ];
     for (const [key, act, setUp, size] of scenes) {
       expect([key, tries(all, act, setUp, size) > 0]).toEqual([key, true]);

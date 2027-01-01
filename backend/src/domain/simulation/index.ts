@@ -21,6 +21,7 @@ export * from './missions/newBlood';
 export * from './rooms';
 export * from './gossip';
 export * from './pacts';
+export * from './rivalry';
 export * from './humanActions';
 export * from './approaches';
 export * from './finale';

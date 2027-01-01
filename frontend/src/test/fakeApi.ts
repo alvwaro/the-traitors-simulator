@@ -129,11 +129,11 @@ export class FakeApi implements IHttpClient {
     const s = this.snapshot;
     if (path.startsWith('/auth/')) return path === '/auth/logout' ? undefined : { user: this.user };
     if (path.startsWith('/hosts') && body) return this.saveHost(path.split('/')[2], body as Partial<Host>);
-    if (/^\/seasons\/[^/]+\/(state|advance|back|start|endgame|simulate|interactions|invites|room|moment)$/.test(path)) return s.state;
+    if (/^\/seasons\/[^/]+\/(state|advance|back|start|endgame|simulate|interactions|invites|room|moment|rivalry)$/.test(path)) return s.state;
     if (/^\/seasons\/[^/]+\/phase\/round-table$/.test(path) || /endgame-round-table$/.test(path)) {
-      const table = body as { banishedPlayerId?: string; chests?: { chest: number; playerId: string; empty: boolean }[] } | undefined;
-      const chests = (table?.chests ?? []).map((c, i) => ({ id: `chest-${i}`, ...c }));
-      return { id: 'rt', banishedPlayerId: table?.banishedPlayerId ?? null, revealedRole: 'FAITHFUL', votes: [], endgameVotes: [], chests };
+      const table = body as { banishedPlayerId?: string; votes?: object[]; endgameVotes?: object[]; chests?: object[] } | undefined;
+      const saved = (list: object[] = []) => list.map((item, i) => ({ id: `item-${i}`, ...item }));
+      return { id: 'rt', banishedPlayerId: table?.banishedPlayerId ?? null, revealedRole: 'FAITHFUL', votes: saved(table?.votes), endgameVotes: saved(table?.endgameVotes), chests: saved(table?.chests) };
     }
     if (/^\/seasons\/[^/]+\/phase\//.test(path)) return { id: 'ok' };
     if (/relationships/.test(path)) return fixtures.relationships ?? fixtures.castRelationships;

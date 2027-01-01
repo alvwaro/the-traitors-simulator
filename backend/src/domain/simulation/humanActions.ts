@@ -40,7 +40,7 @@ import {
 } from './dialogue/replies-tower';
 import { ASIDE_TOO_NICE, REPLY_TOO_NICE } from './dialogue/replies-wary';
 import { tokenList } from './tokens';
-import { boldTaste, isTraitor, SimPlayer, wariness } from './traits';
+import { boldTaste, heat, isTraitor, SimPlayer, wariness } from './traits';
 
 // As ações do jogador são as mesmas dos botões do site: vêm do kernel compartilhado.
 export { ARRIVAL_ACTIONS, HUMAN_ACTIONS, SUBJECT_ACTIONS, TOWER_ACTIONS } from '@traitors/shared';
@@ -81,6 +81,34 @@ export interface HumanMemory {
   votePledge?: { day: number; leaderId: string; targetId: string };
 }
 
+/**
+ * O quanto `listener` acredita no jogador (0,05 a 1,5): a confiança nele(a), a influência dele(a) e o histórico.
+ * Ninguém compra a palavra de um desconhecido de primeira; acertos e erros passados pesam.
+ */
+export function credibility(matrix: RelationshipMatrix, human: SimPlayer, listener: SimPlayer, { hits = 0, misses = 0 }: HumanMemory): number {
+  const record = clamp(1 + 0.12 * hits - 0.22 * misses, 0.4, 1.7);
+  return clamp((matrix.get(listener.id, human.id).trust / 100) * (0.5 + human.traits.influence / 140) * record, 0.05, 1.5);
+}
+
+/** O jogador acusou alguém em público: quando o papel aparecer, conta como acerto ou erro. */
+export function rememberAccused(memory: HumanMemory, id: string): void {
+  memory.accused = [...new Set([...(memory.accused ?? []), id])];
+  memory.defended = (memory.defended ?? []).filter((x) => x !== id);
+}
+
+/** O jogador defendeu alguém em público (e se responde por isso, se for Traidor(a)). */
+export function rememberDefended(memory: HumanMemory, id: string): void {
+  memory.defended = [...new Set([...(memory.defended ?? []), id])];
+  memory.accused = (memory.accused ?? []).filter((x) => x !== id);
+}
+
+/** Virar-se contra um aliado em público rompe a aliança, e os outros membros ficam com o pé atrás. */
+export function breakWithAlly(matrix: RelationshipMatrix, alliances: AllianceBook, human: SimPlayer, ally: SimPlayer): void {
+  if (!matrix.isAllied(human.id, ally.id)) return;
+  for (const id of alliances.leaveWith(human.id, ally.id)) if (id !== ally.id) matrix.adjust(id, human.id, { trust: -8 });
+  matrix.adjust(ally.id, human.id, { hatred: 20, trust: -20 });
+}
+
 /** Gentilezas que somam na fama de bonzinho(a); acusar e provocar tiram. */
 const GENTLE: readonly HumanAction[] = ['PRAISE', 'DEFEND', 'TRUST', 'JOKE', 'ALLIANCE'];
 const HARSH: readonly HumanAction[] = ['ACCUSE', 'SUSPECT', 'INSULT', 'PERSUADE_GUILTY'];
@@ -112,7 +140,7 @@ export interface HumanActionInput {
   subject?: SimPlayer;
   /** Quem está no lugar (todo o castelo, ou só os traidores na torre). */
   present: readonly SimPlayer[];
-  /** Todos os ativos (a torre precisa saber quem são os fiéis). */
+  /** Todos os ativos: a torre precisa saber quem são os fiéis, e o suspeito de alguém pode estar longe dali. */
   active: readonly SimPlayer[];
   action: HumanAction;
   phase: GamePhase;
@@ -318,26 +346,22 @@ class Conversation {
   private readonly roomQuiet: boolean;
   private readonly used = new Set<string>();
   private readonly secret: boolean;
-  private readonly record: number;
 
   constructor(readonly input: HumanActionInput) {
-    const { rng, matrix, human, target, present, action, memory } = input;
+    const { rng, matrix, human, target, present, action } = input;
     this.moment = momentOf(input.phase);
     this.pressure = publicSuspicion(matrix, input.active).get(target.id) ?? 50;
     this.secret = PRIVATE.includes(action);
     const gentle = action === 'PRAISE' || action === 'DEFEND';
     this.quiet = gentle && chance(rng, 0.45);
     this.roomQuiet = gentle && chance(rng, 0.5);
-    // Ninguém compra a palavra de um desconhecido de primeira; acertos e erros passados pesam.
-    this.record = clamp(1 + 0.12 * (memory.hits ?? 0) - 0.22 * (memory.misses ?? 0), 0.4, 1.7);
     const others = present.filter((p) => p.id !== human.id && p.id !== target.id);
     this.hearers = whoHears(action, input.phase, others, rng, !!input.room);
   }
 
-  /** Quanto o alvo reage a uma afronta (temperamento e rancor). */
+  /** Quanto o alvo reage a uma afronta. */
   get heat(): number {
-    const { target } = this.input;
-    return (0.6 + target.traits.volatility / 100) * (0.6 + target.traits.grudge / 125);
+    return heat(this.input.target);
   }
 
   /** Sorteia uma frase do banco que combine com o momento (sem repetir dentro desta conversa). */
@@ -347,8 +371,8 @@ class Conversation {
 
   /** O quanto `listener` acredita no jogador. */
   credibility(listener: SimPlayer): number {
-    const { matrix, human } = this.input;
-    return clamp((matrix.get(listener.id, human.id).trust / 100) * (0.5 + human.traits.influence / 140) * this.record, 0.05, 1.5);
+    const { matrix, human, memory } = this.input;
+    return credibility(matrix, human, listener, memory);
   }
 
   /** Humor de quem responde ao jogador. */
@@ -474,8 +498,7 @@ const ACTION_HANDLERS: Record<HumanAction, (talk: Conversation) => void> = {
     matrix.adjust(human.id, target.id, { trust: 10 });
     talk.sway(target, 6, 13);
     talk.ripple(target, 1);
-    memory.defended = [...new Set([...(memory.defended ?? []), target.id])];
-    memory.accused = (memory.accused ?? []).filter((id) => id !== target.id);
+    rememberDefended(memory, target.id);
     if (!talk.quiet) talk.reply(talk.pick(REPLY_DEFEND[talk.mood()]), PhraseTone.FRIENDLY);
   },
   TRUST: (talk) => {
@@ -517,11 +540,7 @@ const ACTION_HANDLERS: Record<HumanAction, (talk: Conversation) => void> = {
 
 function accuse(talk: Conversation): void {
   const { rng, matrix, human, target, memory, alliances } = talk.input;
-  // Acusar um aliado rompe a aliança.
-  if (matrix.isAllied(human.id, target.id)) {
-    for (const id of alliances.leaveWith(human.id, target.id)) if (id !== target.id) matrix.adjust(id, human.id, { trust: -8 });
-    matrix.adjust(target.id, human.id, { hatred: 20, trust: -20 });
-  }
+  breakWithAlly(matrix, alliances, human, target);
   matrix.adjust(target.id, human.id, { trust: -14, hatred: 14 }, talk.heat);
   matrix.adjust(human.id, target.id, { trust: -20 });
   talk.sway(target, -7, -17);
@@ -532,8 +551,7 @@ function accuse(talk: Conversation): void {
   // Quem acusa todo mundo vira alvo: cada acusação nova pesa mais para quem não se convenceu.
   const loud = (memory.accused ?? []).filter((id) => id !== target.id).length;
   if (loud >= 2) for (const l of talk.hearers) if (!talk.convinced.includes(l)) matrix.adjust(l.id, human.id, { trust: -Math.min(6, loud) });
-  memory.accused = [...new Set([...(memory.accused ?? []), target.id])];
-  memory.defended = (memory.defended ?? []).filter((id) => id !== target.id);
+  rememberAccused(memory, target.id);
   // O traidor frio responde com calma (o que às vezes convence).
   const calm = isTraitor(target) && chance(rng, 0.25 + target.traits.deception / 200);
   talk.reply(talk.pick(calm ? CALM_DENIAL : REPLY_ACCUSE[talk.mood()]), PhraseTone.DEFENSE);
@@ -646,7 +664,7 @@ function mood(matrix: RelationshipMatrix, target: SimPlayer, human: SimPlayer): 
 
 /** "Em quem você desconfia?": o personagem conta um nome, se confiar no jogador. Traidor mente. */
 function ask(input: HumanActionInput, reply: Reply): void {
-  const { matrix, target, human, present, rng } = input;
+  const { matrix, target, human, active, rng } = input;
   const pick = (bank: readonly string[]) => pickLine(rng, bank, momentOf(input.phase));
   const f = matrix.get(target.id, human.id);
   if (f.hatred > 60 || f.trust < 25) {
@@ -654,10 +672,10 @@ function ask(input: HumanActionInput, reply: Reply): void {
     return;
   }
   matrix.adjust(target.id, human.id, { liking: 2, trust: 2 });
-  const candidates = present.filter((p) => p.id !== target.id);
+  const candidates = active.filter((p) => p.id !== target.id);
   let named: SimPlayer | undefined;
   if (isTraitor(target)) {
-    const pressure = publicSuspicion(matrix, present);
+    const pressure = publicSuspicion(matrix, active);
     named = [...candidates].filter((p) => !isTraitor(p) || p.id === human.id).sort((a, b) => (pressure.get(b.id) ?? 0) - (pressure.get(a.id) ?? 0))[0];
   } else {
     named = [...candidates].sort((a, b) => matrix.get(target.id, a.id).trust - matrix.get(target.id, b.id).trust)[0];

@@ -1,5 +1,9 @@
-import { RelationshipMatrix } from './RelationshipMatrix';
+import { PhraseTone, SimulationEventKind } from '../enums';
+import { SimVote } from './decisions';
+import { NarratedEvent } from './narration';
+import { FeelingDelta, RelationshipMatrix } from './RelationshipMatrix';
 import { chance, clamp, Rng } from './random';
+import { token, tokenList } from './tokens';
 import { isTraitor, SimPlayer } from './traits';
 
 /**
@@ -65,9 +69,17 @@ function joins(rng: Rng, matrix: RelationshipMatrix, member: SimPlayer, leader: 
 
 /**
  * Os combinados desta mesa: os de motivo mais forte primeiro (até 2; 3 com a mesa cheia). Cada um precisa
- * de ao menos mais uma pessoa; ninguém está em dois. O jogador nunca é chamado aqui (o convite a ele vem antes).
+ * de ao menos mais uma pessoa; ninguém está em dois. O jogador nunca é chamado aqui (o convite a ele vem antes),
+ * e quem já deu a palavra a ele (`promisedId`) não entra no combinado de outra pessoa.
  */
-export function formPacts(rng: Rng, matrix: RelationshipMatrix, players: readonly SimPlayer[], humanId?: string, feuds: readonly Feud[] = []): VotePact[] {
+export function formPacts(
+  rng: Rng,
+  matrix: RelationshipMatrix,
+  players: readonly SimPlayer[],
+  humanId?: string,
+  feuds: readonly Feud[] = [],
+  promisedId?: string,
+): VotePact[] {
   const npcs = players.filter((p) => p.id !== humanId);
   const busy = new Set<string>();
   const pacts: VotePact[] = [];
@@ -79,12 +91,110 @@ export function formPacts(rng: Rng, matrix: RelationshipMatrix, players: readonl
   for (const { p: leader, plan } of leaders) {
     if (pacts.length >= max || busy.has(leader.id)) continue;
     const target = plan!.target;
-    const members = npcs.filter((m) => m.id !== leader.id && m.id !== target.id && !busy.has(m.id) && joins(rng, matrix, m, leader, target)).slice(0, 3);
+    const taken = (id: string) => busy.has(id) || id === leader.id || id === target.id || id === promisedId;
+    const members = npcs.filter((m) => !taken(m.id) && joins(rng, matrix, m, leader, target)).slice(0, 3);
     if (!members.length) continue;
     pacts.push({ leaderId: leader.id, memberIds: members.map((m) => m.id), targetId: target.id });
     for (const id of [leader.id, ...members.map((m) => m.id)]) busy.add(id);
   }
   return pacts;
+}
+
+// ------------------------------------------------------------------ a cobrança, depois dos votos
+
+/** O que quem cumpriu a palavra passa a sentir por quem furou. */
+const BROKEN_WORD: FeelingDelta = { trust: -15, hatred: 10, liking: -6 };
+/** O jogador que fura com quem o chamou perde um pouco mais de confiança. */
+const PLAYER_BROKEN_WORD: FeelingDelta = { ...BROKEN_WORD, trust: -18 };
+
+/** Quem cumpriu o combinado não esquece quem furou (os rancorosos, menos ainda). */
+export function resent(matrix: RelationshipMatrix, loyal: SimPlayer, breaker: SimPlayer, feeling = BROKEN_WORD): void {
+  matrix.adjust(loyal.id, breaker.id, feeling, 0.6 + loyal.traits.grudge / 125);
+}
+
+/** Um combinado e o que cada um escreveu na primeira rodada. */
+interface Deal {
+  matrix: RelationshipMatrix;
+  leader: SimPlayer;
+  target: SimPlayer;
+  voteOf: (p: SimPlayer) => SimPlayer;
+  kept: (p: SimPlayer) => boolean;
+}
+
+/** Só quem está no combinado fica sabendo de como ele terminou. */
+function told(kind: SimulationEventKind, tone: PhraseTone, text: string, players: readonly SimPlayer[]): NarratedEvent {
+  return { kind, tone, text, playerIds: players.map((p) => p.id), isPrivate: true };
+}
+
+const betrayal = (text: string, players: readonly SimPlayer[]) => told(SimulationEventKind.BETRAYAL, PhraseTone.CONFLICT, text, players);
+
+/** Quem puxou e quem entrou furaram: ninguém tem do que reclamar. */
+function nobodyKept({ leader, target }: Deal, partners: readonly SimPlayer[]): NarratedEvent {
+  const none = partners.length > 1 ? 'nenhum deles' : 'nenhum dos dois';
+  return betrayal(`O combinado de {user} com ${tokenList(partners.length, 1)} ficou só na conversa: ${none} votou em ${token(partners.length + 1)}.`, [leader, ...partners, target]);
+}
+
+/** A conta entre quem puxou o combinado e quem entrou nele. */
+function settleMembers(deal: Deal, members: readonly SimPlayer[]): NarratedEvent[] {
+  const { matrix, leader, target, kept } = deal;
+  const loyal = members.filter(kept);
+  if (kept(leader)) {
+    const broke = members.filter((m) => !kept(m));
+    for (const member of loyal) matrix.adjust(leader.id, member.id, { trust: 4, liking: 2 });
+    for (const member of broke) resent(matrix, leader, member);
+    return broke.map((member) => betrayal('{user} furou o combinado com {user1}: não votou em {user2}.', [member, leader, target]));
+  }
+  if (!loyal.length) return members.length ? [nobodyKept(deal, members)] : [];
+  for (const member of loyal) resent(matrix, member, leader);
+  return [betrayal(`{user} furou o próprio combinado com ${tokenList(loyal.length, 1)}: não votou em ${token(loyal.length + 1)}.`, [leader, ...loyal, target])];
+}
+
+/** A conta entre quem chamou e o jogador. */
+function settlePlayer(deal: Deal, human: SimPlayer): NarratedEvent {
+  const { matrix, leader, target, voteOf, kept } = deal;
+  if (kept(leader) && kept(human)) {
+    matrix.adjust(leader.id, human.id, { trust: 6, liking: 4 });
+    return told(SimulationEventKind.ALLIANCE, PhraseTone.ALLIANCE, '{user} e {user1} votaram juntos em {user2}, como tinham combinado.', [leader, human, target]);
+  }
+  if (kept(leader)) {
+    resent(matrix, leader, human, PLAYER_BROKEN_WORD);
+    return betrayal('{user} viu que {user1} não votou em {user2}, como tinham combinado. Não vai esquecer.', [leader, human, target]);
+  }
+  if (kept(human)) {
+    resent(matrix, human, leader);
+    return betrayal('{user} furou o próprio combinado com {user1}: o voto era {user2}, mas na hora escreveu o nome de {user3}.', [leader, human, target, voteOf(leader)]);
+  }
+  return nobodyKept(deal, [human]);
+}
+
+export interface PactSettlement {
+  matrix: RelationshipMatrix;
+  pact: VotePact;
+  votes: readonly SimVote[];
+  byId: ReadonlyMap<string, SimPlayer>;
+  /** O jogador, se ainda está à mesa. */
+  human?: SimPlayer;
+}
+
+/**
+ * Depois dos votos, o combinado é cobrado pelo que cada um escreveu na primeira rodada. Só quem cumpriu reclama:
+ * quem puxou cobra quem não votou junto e, se foi ele(a) quem escreveu outro nome, é cobrado(a) do mesmo jeito.
+ */
+export function settlePact({ matrix, pact, votes, byId, human }: PactSettlement): NarratedEvent[] {
+  const person = (id: string) => byId.get(id)!;
+  const written = new Map(votes.filter((v) => v.round === 1).map((v) => [v.voterId, person(v.targetId)]));
+  const target = person(pact.targetId);
+  const voteOf = (p: SimPlayer) => written.get(p.id)!;
+  const deal: Deal = { matrix, leader: person(pact.leaderId), target, voteOf, kept: (p) => voteOf(p) === target };
+  const events = settleMembers(deal, pact.memberIds.map(person));
+  if (pact.withHuman && human) events.push(settlePlayer(deal, human));
+  return events;
+}
+
+/** Quem cumpriu o combinado e em quem votou: se der empate, repete o nome na revotação. */
+export function keptVotes({ leaderId, memberIds, targetId }: VotePact, votes: readonly SimVote[]): [voterId: string, targetId: string][] {
+  const partners = [leaderId, ...memberIds];
+  return votes.filter((v) => v.round === 1 && v.targetId === targetId && partners.includes(v.voterId)).map((v) => [v.voterId, v.targetId]);
 }
 
 /** Quem acabou de passar do ponto: ódio mortal que ainda não tinha sido declarado (um por vez). */

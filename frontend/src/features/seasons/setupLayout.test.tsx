@@ -89,7 +89,7 @@ describe('preparação da temporada', () => {
     await user.click(await screen.findByRole('button', { name: 'Tirar As Gaiolas' }));
     await user.click(screen.getByRole('checkbox', { name: /^Andar pelos cômodos/ }));
     await user.click(screen.getByRole('button', { name: 'Esconder' }));
-    expect(screen.getByText(/^Do seu jeito: 8 missões escolhidas, 7 dinâmicas\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Do seu jeito: 8 missões escolhidas, 8 dinâmicas\./)).toBeInTheDocument();
 
     // Os cômodos só existem no modo Jogador: na automática, não vão.
     await user.click(screen.getByRole('radio', { name: /^Automática/ }));

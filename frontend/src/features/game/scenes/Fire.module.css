@@ -1,0 +1,525 @@
+/* a revelação final: noite, pedras em pé e um círculo de fogo no chão. O quadro é o .picture de Stage.module.css; como nas
+   outras cenas, tudo é medido pela altura dele (cqh). O fogo e a sua luz têm duas cores: a de antes, que se apaga no
+   silêncio, e a de agora, que volta na cor do papel. */
+.scene {
+  --w: calc(var(--wide) * 1cqh);
+  --rx: 101cqh;
+  --ry: 19cqh;
+  --middle: 74cqh;
+  --spotlight: 39;
+  --hot: #ffc04d;
+  --deep: #e2631b;
+  --light: 255 158 66;
+  --hot-before: #ffc04d;
+  --deep-before: #e2631b;
+  --light-before: 255 158 66;
+}
+
+.scene[data-flame='gold'] {
+  --hot: #ffe596;
+  --deep: #e3a22c;
+  --light: 255 208 112;
+}
+
+.scene[data-flame='red'] {
+  --hot: #ff6d4f;
+  --deep: #b3101b;
+  --light: 240 44 36;
+}
+
+.scene[data-flame='green'] {
+  --hot: #cdf3a4;
+  --deep: #3d8d3a;
+  --light: 128 205 104;
+}
+
+.scene[data-ember='red'] {
+  --hot-before: #ff6d4f;
+  --deep-before: #b3101b;
+  --light-before: 240 44 36;
+}
+
+.scene[data-ember='green'] {
+  --hot-before: #cdf3a4;
+  --deep-before: #3d8d3a;
+  --light-before: 128 205 104;
+}
+
+.glen {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- a luz do fogo no chão, nas pedras e em todo mundo ---------- */
+.tint,
+.glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.tint::before,
+.tint::after,
+.glow::before,
+.glow::after {
+  content: '';
+  position: absolute;
+  mix-blend-mode: screen;
+}
+
+.tint::before,
+.tint::after {
+  inset: 0;
+  background: radial-gradient(ellipse 118cqh 78cqh at 50% 78%, rgb(var(--tone) / 0.6), rgb(var(--tone) / 0.22) 48%, transparent 76%);
+}
+
+/* o clarão que o círculo deixa no chão */
+.glow::before,
+.glow::after {
+  top: calc(var(--middle) - var(--ry));
+  left: calc(50% - var(--rx));
+  width: calc(var(--rx) * 2);
+  height: calc(var(--ry) * 2);
+  border: 2.4cqh solid rgb(var(--tone) / 0.75);
+  border-radius: 50%;
+  filter: blur(1.9cqh);
+}
+
+.tint::before,
+.glow::before {
+  --tone: var(--light-before);
+}
+
+.tint::after,
+.glow::after {
+  --tone: var(--light);
+}
+
+/* ---------- as chamas ---------- */
+.colors {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.beforeColors {
+  --inner: var(--hot-before);
+  --outer: var(--deep-before);
+}
+
+.afterColors {
+  --inner: var(--hot);
+  --outer: var(--deep);
+}
+
+/* a cor de antes só aparece enquanto o fogo muda */
+.before,
+.tint::before,
+.glow::before {
+  opacity: 0;
+}
+
+/* presas ao chão pela base: é de lá que encolhem e crescem */
+.flame,
+.tongue {
+  position: absolute;
+  translate: -50% -96%;
+  transform-origin: 50% 100%;
+}
+
+.flame {
+  top: calc(var(--middle) + var(--y) * var(--ry));
+  left: calc(50% + var(--x) * var(--rx));
+  width: calc(var(--s) * 4.4cqh);
+  height: calc(var(--s) * 9.6cqh);
+}
+
+.lick {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: lick 1.5s calc(var(--i) * -0.37s) ease-in-out infinite alternate;
+}
+
+@keyframes lick {
+  0% {
+    rotate: -4deg;
+    scale: 1 1.07;
+  }
+  40% {
+    scale: 0.9 0.93;
+  }
+  70% {
+    scale: 1.07 1.03;
+  }
+  100% {
+    rotate: 5deg;
+    scale: 0.94 0.88;
+  }
+}
+
+/* ---------- a fogueira ---------- */
+.pit {
+  position: absolute;
+  z-index: 8;
+  top: calc(var(--middle) + 3cqh);
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.stonesBack,
+.stonesFront {
+  position: absolute;
+  top: -5.4cqh;
+  left: -15cqh;
+  width: 30cqh;
+}
+
+.tongue {
+  top: 0.9cqh;
+  left: calc(var(--x) * 1cqh);
+  width: calc(var(--tw) * 1cqh);
+  height: calc(var(--th) * 1cqh);
+}
+
+.spark {
+  position: absolute;
+  bottom: 9cqh;
+  left: calc(var(--x) * 1cqh);
+  width: 0.8cqh;
+  height: 0.8cqh;
+  background: var(--hot);
+  border-radius: 50%;
+  opacity: 0;
+  /* só depois do silêncio: as fagulhas já têm a cor nova */
+  animation: rise 3.4s calc(var(--hush) + 0.3s + var(--i) * 0.57s) linear infinite;
+}
+
+@keyframes rise {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 1.6cqh), -44cqh);
+  }
+}
+
+/* ---------- quem está em volta ---------- */
+.person {
+  --px: var(--x);
+  --py: var(--y);
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--py) * 1cqh);
+  left: calc(50% + var(--px) * 1cqh);
+  width: var(--w);
+  translate: -50% -50%;
+  transform: translate(0, 0) scale(1);
+  transition: transform 1.3s cubic-bezier(0.5, 0, 0.2, 1), filter 0.9s var(--ease);
+}
+
+.person > div,
+.presenter > div {
+  width: 100%;
+  background: linear-gradient(#33251b, #1a110c) center / 86% 92% no-repeat;
+}
+
+.faithful {
+  filter: drop-shadow(0 0 1.8cqh rgb(128 205 104 / 0.75));
+}
+
+.traitor {
+  filter: drop-shadow(0 0 2cqh rgb(240 44 36 / 0.9));
+}
+
+.aside {
+  filter: brightness(0.38);
+}
+
+/* quem foi banido na reta final volta na fumaça, menor e sem cor */
+.shadow {
+  width: calc(var(--w) * 0.78);
+}
+
+.shadow > div {
+  filter: grayscale(1) contrast(0.92);
+}
+
+/* a vez de alguém: um passo até o fogo */
+.turn {
+  z-index: 6;
+  transform: translate(calc(var(--px) * -1cqh), calc((var(--spotlight) - var(--py)) * 1cqh)) scale(1.62);
+}
+
+.shadow.turn {
+  transform: translate(calc(var(--px) * -1cqh), calc((var(--spotlight) - var(--py)) * 1cqh)) scale(2);
+}
+
+@keyframes conjure {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--px) * -1cqh), calc((var(--spotlight) + 16 - var(--py)) * 1cqh)) scale(1.1);
+  }
+}
+
+.shadow.turn::before {
+  content: '';
+  position: absolute;
+  inset: -34% -62% -20%;
+  z-index: -1;
+  background: radial-gradient(ellipse, rgb(222 216 212 / 0.62), transparent 68%);
+  animation: waft 3s both;
+}
+
+@keyframes waft {
+  from {
+    opacity: 0;
+    transform: translateY(40%) scale(0.4, 0.9);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* o selo do papel, batido na moldura */
+.seal {
+  --wax: #2f6a31;
+  position: absolute;
+  z-index: 5;
+  right: -9%;
+  bottom: -5%;
+  display: grid;
+  place-items: center;
+  width: 44%;
+  aspect-ratio: 1;
+  color: #e6f6d3;
+  background: radial-gradient(circle at 36% 30%, rgb(255 255 255 / 0.35), transparent 42%), var(--wax);
+  border: 0.3cqh solid rgb(0 0 0 / 0.35);
+  border-radius: 47% 53% 50% 50% / 52% 48% 54% 46%;
+  box-shadow: 0 0.5cqh 1.2cqh rgb(0 0 0 / 0.6), inset 0 0 0 0.35cqh rgb(255 255 255 / 0.14);
+}
+
+.traitor .seal {
+  --wax: #a31621;
+  color: #ffe0d4;
+}
+
+.seal svg {
+  width: 62%;
+  height: 62%;
+}
+
+.turn .seal {
+  animation: stamp 0.42s calc(var(--hush) + 0.1s) cubic-bezier(0.3, 0, 0.4, 1.3) both;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.8) rotate(-24deg);
+  }
+}
+
+/* a cor do papel só chega ao retrato junto com o fogo */
+.turn.faithful,
+.turn.traitor {
+  animation: kindle 0.7s var(--hush) both;
+}
+
+.shadow.turn.faithful,
+.shadow.turn.traitor {
+  animation: conjure 1.3s both, kindle 0.7s var(--hush) both;
+}
+
+@keyframes kindle {
+  0% {
+    filter: brightness(0.66);
+  }
+  35% {
+    filter: brightness(1.5) drop-shadow(0 0 5cqh rgb(var(--light)));
+  }
+}
+
+.presenter {
+  position: absolute;
+  z-index: 3;
+  bottom: 67%;
+  left: 50%;
+  width: 15cqh;
+  filter: drop-shadow(0 0 2.6cqh rgb(var(--light) / 0.6));
+  transform: translateX(-50%);
+  animation: emerge 1.2s both;
+}
+
+@keyframes emerge {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- os tempos do fogo ---------- */
+
+/* alguém acende o círculo, chama por chama */
+.lighting .flame .after {
+  animation: ignite 0.5s calc(0.7s + var(--i) * 0.055s) both;
+}
+
+.lighting .tongue .after {
+  animation: ignite 0.9s 0.2s both;
+}
+
+.lighting .tint::after,
+.lighting .glow::after {
+  animation: ignite 2.6s 0.3s both;
+}
+
+@keyframes ignite {
+  from {
+    opacity: 0;
+  }
+}
+
+/* o silêncio: o fogo se encolhe e volta em outra cor, correndo pelos dois lados do círculo */
+.turning .flame,
+.turning .tongue {
+  --spread: calc(var(--along, 0) * 0.55s);
+  animation: sink 1.1s calc(var(--along, 0) * 0.35s) both, flare 0.9s calc(var(--hush) + var(--spread)) forwards;
+}
+
+.turning .before {
+  animation: die 0.25s calc(var(--hush) + var(--spread)) both;
+}
+
+.turning .after {
+  animation: ignite 0.25s calc(var(--hush) + var(--spread)) both;
+}
+
+.turning .tint::before,
+.turning .glow::before {
+  animation: dusk 1.5s both;
+}
+
+.turning .tint::after,
+.turning .glow::after {
+  animation: burst 1.4s var(--hush) both;
+}
+
+@keyframes sink {
+  from {
+    scale: 1;
+  }
+  to {
+    scale: 0.55 0.24;
+  }
+}
+
+@keyframes flare {
+  0% {
+    scale: 0.55 0.24;
+  }
+  45% {
+    scale: 1.22 1.45;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes die {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes dusk {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.16;
+  }
+}
+
+@keyframes burst {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* o fim: o círculo inteiro na cor de quem venceu */
+.outcome .person {
+  transform: translate(0, 0) scale(1.1);
+}
+
+.outcome .shadow {
+  filter: brightness(0.5);
+  transform: translate(0, 0) scale(0.92);
+}
+
+/* os Fiéis que não desconfiaram ficam no escuro */
+.outcome .fooled {
+  filter: brightness(0.34) grayscale(0.6);
+  transform: translate(0, 3%) scale(0.94);
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: linear-gradient(to top, #0b0806, transparent 8%), radial-gradient(ellipse 90% 105% at 50% 55%, transparent 60%, rgb(4 3 6 / 0.72) 100%);
+}
+
+@media (max-width: 640px) {
+  .scene {
+    --w: calc(var(--narrow) * 1cqh);
+    --rx: 47cqh;
+    --ry: 17cqh;
+  }
+
+  .person {
+    --px: var(--nx);
+    --py: var(--ny);
+  }
+
+  .presenter {
+    bottom: 69%;
+    width: 13cqh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *,
+  .scene *::before,
+  .scene *::after {
+    animation: none !important;
+  }
+
+  .person {
+    transition: none;
+  }
+
+  .spark {
+    display: none;
+  }
+}

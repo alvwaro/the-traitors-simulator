@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { ovalPoints } from '../../../lib/oval';
 
 /** A oval das cadeiras: a mesa vista da ponta, em perspectiva. Medidas em % da altura do quadro, a partir do meio dele. */
@@ -40,6 +41,27 @@ function planFor({ middle, rx, ry, max }: Ring, players: number): SeatPlan {
 
 /** Onde cada um se senta, no quadro largo e no do celular. */
 export const seatPlans = (players: number): { wide: SeatPlan; narrow: SeatPlan } => ({ wide: planFor(WIDE, players), narrow: planFor(NARROW, players) });
+
+/** O lugar de cada um como variáveis de CSS, nos dois quadros; quem está no fundo aparece menor e atrás da mesa. */
+export function seatStyles(players: number): CSSProperties[] {
+  const { wide, narrow } = seatPlans(players);
+  const scale = (depth: number) => 0.84 + depth * 0.3;
+  return wide.seats.map((seat, i) => {
+    const small = narrow.seats[i];
+    return {
+      '--i': i,
+      '--x': seat.x,
+      '--y': seat.y,
+      '--s': scale(seat.depth),
+      '--ww': wide.width,
+      '--nx': small.x,
+      '--ny': small.y,
+      '--ns': scale(small.depth),
+      '--nw': narrow.width,
+      zIndex: seat.depth < 0.42 ? 1 : 10 + Math.round(seat.depth * 10),
+    } as CSSProperties;
+  });
+}
 
 /** O jogador do usuário fica bem na frente da imagem; os outros, na ordem, em volta. */
 export function seatedInFront<T extends { id: string }>(players: readonly T[], id: string | null | undefined): T[] {
