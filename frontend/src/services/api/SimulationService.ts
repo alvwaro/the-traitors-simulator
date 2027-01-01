@@ -1,4 +1,4 @@
-import type { EndgameChoice, HumanAction } from '../../domain/enums';
+import type { EndgameChoice, HumanAction, RivalryMove } from '../../domain/enums';
 import type { GameState, Relationships, RoomId } from '../../domain/models';
 import type { IHttpClient } from '../http/HttpClient';
 
@@ -42,6 +42,8 @@ export interface ISimulationService {
   nextMoment(seasonId: string): Promise<GameState>;
   /** Modo Jogador com cômodos: ir a um cômodo do castelo (trocar gasta uma das trocas do momento). */
   enterRoom(seasonId: string, roomId: RoomId): Promise<GameState>;
+  /** Modo Jogador, na Rivalidade Mortal: uma fala sobre um dos dois nomes (na troca, com quem entra no lugar) ou para a mesa inteira. */
+  rivalry(seasonId: string, move: RivalryMove, targetId?: string, swapId?: string): Promise<GameState>;
   relationships(seasonId: string): Promise<Relationships>;
   regenerate(seasonId: string): Promise<Relationships>;
   updateRelationship(seasonId: string, patch: RelationshipPatch): Promise<Relationships>;
@@ -68,6 +70,10 @@ export class SimulationService implements ISimulationService {
 
   enterRoom(seasonId: string, roomId: RoomId) {
     return this.http.post<GameState>(`/seasons/${seasonId}/room`, { roomId });
+  }
+
+  rivalry(seasonId: string, move: RivalryMove, targetId?: string, swapId?: string) {
+    return this.http.post<GameState>(`/seasons/${seasonId}/rivalry`, { move, targetId, swapId });
   }
 
   relationships(seasonId: string) {

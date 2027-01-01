@@ -6,6 +6,7 @@ import type { Player, SimulationEventRecord } from "../../../domain/models";
 import type { ConversationPart } from "../../../domain/phrases";
 import { cx } from "../../../lib/cx";
 import { HostSpeech } from "../host/HostSpeech";
+import { Clash, RivalryCard } from "../rivalry/RivalryFeed";
 import { useCastAsOf } from "./CastAsOf";
 import { Line } from "./Line";
 import styles from "./Auto.module.css";
@@ -13,7 +14,8 @@ import styles from "./Auto.module.css";
 type Block =
   | { kind: "single"; item: RenderedEvent }
   | { kind: "votes"; items: RenderedEvent[] }
-  | { kind: "host"; items: RenderedEvent[] };
+  | { kind: "host"; items: RenderedEvent[] }
+  | { kind: "clash"; items: RenderedEvent[] };
 
 /** Partes da narrativa separadas por uma divisória discreta. */
 type Section = "talk" | "story" | "votes" | "reveal" | "approach";
@@ -36,6 +38,7 @@ function sectionOf(block: Block, previous: Section | undefined): Section {
   if (block.kind === "votes") return "votes";
   // Quem apresenta comenta o que acabou de acontecer: não abre outra parte.
   if (block.kind === "host") return previous ?? "story";
+  if (block.kind === "clash") return "story";
   const kind = block.item.event.kind;
   if (kind === "PLAYER" || kind === "REACTION") return "talk";
   if (kind === "APPROACH") return "approach";
@@ -53,10 +56,11 @@ function Divider({ label }: Readonly<{ label: string }>) {
   );
 }
 
-/** O que se junta num bloco só quando vem em seguida: os votos e as falas de quem apresenta. */
-const GROUPED: Partial<Record<SimulationEventRecord["kind"], "votes" | "host">> = {
+/** O que se junta num bloco só quando vem em seguida: os votos, as falas de quem apresenta e o bate-boca de um embate. */
+const GROUPED: Partial<Record<SimulationEventRecord["kind"], "votes" | "host" | "clash">> = {
   VOTE: "votes",
   HOST: "host",
+  CLASH: "clash",
 };
 
 function toBlocks(items: RenderedEvent[]): Block[] {
@@ -157,6 +161,8 @@ function Single({ item }: Readonly<{ item: RenderedEvent }>) {
           </p>
         </article>
       );
+    case "RIVALRY":
+      return <RivalryCard item={item} />;
     case "SECRET":
     case "RECRUITMENT":
       return (
@@ -335,6 +341,7 @@ export function EventFeed({
             {divider && <Divider label={SECTION_LABEL[section]} />}
             {block.kind === "votes" && <Votes items={block.items} />}
             {block.kind === "host" && <HostSpeech items={block.items} />}
+            {block.kind === "clash" && <Clash items={block.items} />}
             {block.kind === "single" && <Single item={block.item} />}
           </Fragment>
         );

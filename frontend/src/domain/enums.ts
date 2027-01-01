@@ -19,4 +19,4 @@ export {
   TOWER_ACTIONS,
 } from '@traitors/shared';
 /** O que o jogador pode fazer ao clicar na foto de alguém (modo Jogador). */
-export type { HumanAction } from '@traitors/shared';
+export type { HumanAction, RivalryMove } from '@traitors/shared';

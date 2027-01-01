@@ -13,6 +13,7 @@ import { useGame } from '../context/GameContext';
 import { InvitesPanel } from './panels/InvitesPanel';
 import { MissionPanel } from './panels/MissionPanel';
 import { OfferPanel } from './panels/OfferPanel';
+import { DuelVotePanel, RivalryPanel } from './panels/RivalryPanels';
 import { SeerAnnouncePanel, SeerPanel } from './panels/SeerPanels';
 import { ChestPickPanel, PardonPanel } from './panels/TablePanels';
 import { TalkPanel } from './panels/TalkPanel';
@@ -71,7 +72,8 @@ const WALL_PHASES: GamePhase[] = ['ARRIVAL', 'BREAKFAST'];
 const DECISION_PANELS: Record<PlayerNeed, (me: PlayerView, onResult: OnResult) => ReactNode> = {
   OFFER: () => null,
   SEER_ANNOUNCE: (me, onResult) => <SeerAnnouncePanel me={me} onResult={onResult} />,
-  VOTE: (me, onResult) => <VotePanel me={me} onResult={onResult} kind={me.finalStage === 'TABLE' ? 'FINAL_TABLE' : 'REGULAR'} />,
+  RIVALRY: (me) => <RivalryPanel me={me} />,
+  VOTE: (me, onResult) => (me.rivalry ? <DuelVotePanel me={me} onResult={onResult} /> : <VotePanel me={me} onResult={onResult} kind={me.finalStage === 'TABLE' ? 'FINAL_TABLE' : 'REGULAR'} />),
   REVOTE: (me, onResult) => <VotePanel me={me} onResult={onResult} kind="TIE" />,
   FINAL_TABLE: (me, onResult) => <FireOfTruthPanel me={me} onResult={onResult} />,
   FIRE_VOTE: (me, onResult) => <VotePanel me={me} onResult={onResult} kind="FIRE" />,
@@ -120,7 +122,7 @@ export function PlayerPhase() {
   const storyFirst = phase === 'BREAKFAST' || me.moment?.key === 'ARRIVAL';
   // À mesa, o que já aconteceu vem em cima (as rodadas da final, quem acabou de entrar); conversar e votar, juntos embaixo.
   const final = phase === 'ENDGAME_ROUND_TABLE';
-  const tableFirst = final || (phase === 'ROUND_TABLE' && me.need === 'VOTE');
+  const tableFirst = final || (phase === 'ROUND_TABLE' && (me.need === 'VOTE' || me.need === 'RIVALRY'));
   // A parede de fotos é da cena (chegada e café); nos cômodos não aparece.
   const wall = WALL_PHASES.includes(phase) && (!me.moment || me.moment.key === 'ARRIVAL' || me.moment.key === 'BREAKFAST');
   const finalRounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
