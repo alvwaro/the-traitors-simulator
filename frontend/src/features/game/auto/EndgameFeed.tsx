@@ -1,4 +1,5 @@
 import { isTruthOpening } from '@traitors/shared';
+import { tellsBanishment } from '../../../domain/departures';
 import type { Player, RoundTableRecord, SimulationEventRecord } from '../../../domain/models';
 import { isTalk } from '../../../domain/events';
 import { cx } from '../../../lib/cx';
@@ -38,7 +39,7 @@ function stagesOf(events: readonly SimulationEventRecord[]): { stages: Stage[]; 
       loose.push(e);
     } else {
       current.events.push(e);
-      if (e.text.includes('{user} foi banido(a)')) current.outId = e.playerIds[0];
+      if (tellsBanishment(e)) current.outId = e.playerIds[0];
     }
   }
   return { stages, loose };

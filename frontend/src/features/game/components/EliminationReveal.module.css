@@ -40,15 +40,9 @@
   color: var(--faithful);
 }
 
-/* saiu sem revelar o papel: o anúncio em ouro (nem traidor, nem fiel) e a explicação embaixo */
+/* saiu sem revelar o papel: o anúncio em ouro (nem traidor, nem fiel) */
 .secret {
   color: var(--gold);
-}
-
-.detail {
-  max-width: 26rem;
-  color: var(--text-muted);
-  text-wrap: balance;
 }
 
 @keyframes unveil {

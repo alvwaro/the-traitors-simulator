@@ -4,9 +4,9 @@ import { PortraitStyleProvider } from '../../../components/player/PortraitStyle'
 import { Button } from '../../../components/ui/Button';
 import { ErrorState, Loading } from '../../../components/ui/States';
 import { useResource } from '../../../hooks/useResource';
-import { GameProvider } from '../context/GameContext';
+import { GameProvider, useGame } from '../context/GameContext';
 import { MomentProvider } from '../context/MomentContext';
-import { DramaProvider } from '../drama/DramaContext';
+import { DramaProvider, useTelling } from '../drama/DramaContext';
 import { AdvanceBar } from './AdvanceBar';
 import { EndgameCall } from './EndgameCall';
 import { GameHeader } from './GameHeader';
@@ -64,15 +64,7 @@ export function GameView({ seasonId }: Readonly<{ seasonId: string }>) {
                   {showInfo ? 'Ocultar informações' : 'Exibir informações'}
                 </Button>
               </div>
-              {automatic && showCastle && (
-                <RelationshipsPanel
-                  seasonId={seasonId}
-                  players={history.players}
-                  version={state}
-                  inGame={state.phase !== 'ARRIVAL' && state.phase !== 'TRAITOR_SELECTION'}
-                  title="Termômetro do castelo"
-                />
-              )}
+              {automatic && showCastle && <CastlePanel />}
               {showInfo && <InfoSection />}
               {/* artes do Instagram só na temporada manual (registro do programa); nas simuladas não aparecem */}
               {manual && <StoryButton />}
@@ -82,5 +74,21 @@ export function GameView({ seasonId }: Readonly<{ seasonId: string }>) {
       </DramaProvider>
       </MomentProvider>
     </GameProvider>
+  );
+}
+
+/** Quem saiu já não está no termômetro: como o elenco, ele espera a história do momento terminar. */
+function CastlePanel() {
+  const { state, seasonId, history } = useGame();
+  const telling = useTelling();
+  if (telling) return <p className={styles.waiting}>O termômetro aparece quando a história deste momento terminar.</p>;
+  return (
+    <RelationshipsPanel
+      seasonId={seasonId}
+      players={history.players}
+      version={state}
+      inGame={state.phase !== 'ARRIVAL' && state.phase !== 'TRAITOR_SELECTION'}
+      title="Termômetro do castelo"
+    />
   );
 }

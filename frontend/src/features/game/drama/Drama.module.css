@@ -39,3 +39,10 @@
     padding: 0.6rem 0.8rem;
   }
 }
+
+/* nos mais estreitos, os botões cabem numa linha só */
+@media (max-width: 400px) {
+  .bar button {
+    padding-inline: 0.75rem;
+  }
+}

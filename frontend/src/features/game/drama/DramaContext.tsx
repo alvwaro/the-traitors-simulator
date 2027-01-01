@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { actsOf, type Act } from '../../../domain/acts';
+import { beatsOf } from '../../../domain/beats';
 import { isTalk, momentEventsOf } from '../../../domain/events';
 import { momentOf } from '../../../domain/moments';
 import type { PlayerView, SimulationEventRecord } from '../../../domain/models';
@@ -19,9 +21,11 @@ export interface StagedScene {
   cued: boolean;
 }
 
-/** O passo a passo de um momento: no modo drama, a história inteira; sem ele, só as cenas. */
+/** O passo a passo de um momento: no modo drama, a história inteira; sem ele, só as cenas e os atos da mesa. */
 export interface Drama {
-  /** Quantos acontecimentos da história já apareceram. */
+  /** Modo drama: a tela acompanha cada acontecimento que aparece. */
+  paced: boolean;
+  /** Quantos acontecimentos da história já estão na narrativa. */
   shown: number;
   /** Onde o passo a passo está, e quantos passos são. */
   step: number;
@@ -32,6 +36,8 @@ export interface Drama {
   all: () => void;
   /** A cena do momento, a partir do instante em que ela começa. */
   scene: StagedScene | null;
+  /** O ato que a mesa está vendo agora: uma rodada de votos ou a saída de alguém. */
+  act: Act | null;
 }
 
 /** Os números do cabeçalho. */
@@ -64,13 +70,11 @@ function readSeen(key: string): number {
   return Number(read(key)) || 0;
 }
 
-/** O que já está à vista ao abrir o momento: a fala que o apresenta vem junto do primeiro acontecimento. */
-const firstStep = (story: readonly SimulationEventRecord[]): number => Math.min(story.length, introLength(story) + 1);
-
 /**
  * Modo drama (temporada jogável com a opção ligada): os acontecimentos de cada momento aparecem um de cada vez,
  * e o jogador avança quando terminar de ler. O primeiro já aparece; as suas conversas aparecem na hora.
  * As cenas são contadas assim em qualquer temporada, menos a do café: todo dia tem um, e sem o drama ela passa sozinha.
+ * Os votos e os banimentos da mesa também param a história, em qualquer temporada simulada.
  */
 export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { seasonId, state, today } = useGame();
@@ -86,9 +90,7 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
     const found = sceneOf(story, phase);
     return full || found?.kind !== 'BREAKFAST' ? found : null;
   }, [story, phase, full]);
-  // Sem o drama, o que veio antes da cena já está todo à vista: só as linhas dela contam como passos.
-  const before = full ? 0 : (scene?.from ?? 0);
-  const total = full ? story.length : (scene?.to ?? 0) - before;
+  const beats = useMemo(() => beatsOf(story, { everyLine: full, scene, acts: actsOf(story, phase) }), [story, full, scene, phase]);
   const key = `drama:${seasonId}:${state.day}:${phase}${moment ? `:${moment.key}` : ''}`;
   const [progress, setProgress] = useState(() => ({ key, seen: readSeen(key) }));
   // Outro momento: retoma o que já foi visto nele (sem piscar o progresso do anterior).
@@ -103,19 +105,27 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   );
 
   const drama = useMemo<Drama | null>(() => {
-    if (!full && !scene) return null;
-    const step = Math.min(total, Math.max(seen, scene?.from === before ? 1 : firstStep(story)));
-    const done = step >= total;
-    const told = before + step;
+    const total = beats.length;
+    if (!full && !total) return null;
+    // Ao abrir o momento, no drama, a fala que o apresenta vem junto do primeiro acontecimento.
+    const intro = full && scene?.from !== 0 ? introLength(story) : 0;
+    const opening = beats.find((beat) => beat.told > intro)?.step ?? total;
+    const step = Math.min(total, Math.max(seen, opening));
+    const done = step === total;
+    const { told, act = null } = beats[step - 1] ?? { told: 0 };
     const started = !!scene && told > scene.from;
+    // Uma cena ou um ato que ainda vai começar não passa batido: "mostrar tudo" leva até ele.
+    const stop = beats.find((beat) => beat.step > step && (beat.act || beat.told - 1 === scene?.from));
+    const narrated = done ? story.length : told;
     return {
-      shown: done ? story.length : told,
+      paced: full,
+      shown: act ? act.from : narrated,
       step,
       total,
       done,
       next: () => go(step + 1),
-      // Uma cena que ainda vai começar não passa batida: "mostrar tudo" leva até ela.
-      all: () => go(scene && !started ? scene.from - before + 1 : total),
+      all: () => go(stop?.step ?? total),
+      act,
       scene: started
         ? {
             kind: scene.kind,
@@ -123,11 +133,11 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
             told: story.slice(scene.from, Math.min(told, scene.to)),
             ended: told >= scene.to,
             live: told <= scene.to,
-            cued: before === 0,
+            cued: full || scene.from === 0,
           }
         : null,
     };
-  }, [full, scene, story, seen, before, total, go]);
+  }, [full, scene, story, beats, seen, go]);
 
   return <DramaContext.Provider value={drama}>{children}</DramaContext.Provider>;
 }
@@ -168,11 +178,12 @@ export function useNarrative(events: readonly SimulationEventRecord[]): Simulati
  * No drama, o que está sempre à vista (o placar, o seu cartão) fica como estava até a história do momento
  * terminar: senão entregaria a missão, o banimento ou quem não desceu para o café.
  * No café, a morte da noite já está no estado antes de simular: só muda depois da revelação.
+ * Na final, a história também para no meio, à espera da sua escolha, com alguém já fora do jogo.
  */
 function useSettled<T extends object>(name: string, live: T, valid: (saved: Partial<T>) => boolean): T {
   const { seasonId, state } = useGame();
   const drama = useDrama();
-  const settled = !drama || (state.phaseSimulated ? drama.done : state.phase !== 'BREAKFAST');
+  const settled = !drama || (drama.done && (state.phaseSimulated || state.phase !== 'BREAKFAST'));
   const key = `${name}:${seasonId}`;
   const now = JSON.stringify(live);
 

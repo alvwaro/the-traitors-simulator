@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Player, RoundTableRecord } from '../../../../domain/models';
-import { BanishmentPicker, banishmentOf, useBallot } from './Banishment';
+import type { Player } from '../../../../domain/models';
+import { BanishmentPicker, useBallot } from './Banishment';
 
 const player = (id: string, name: string): Player => ({
   id,
@@ -104,13 +104,5 @@ describe('BanishmentPicker', () => {
     act(() => secret.result.current.setRevealRole(true));
     act(() => secret.result.current.reset());
     expect(secret.result.current.revealRole).toBe(false);
-  });
-});
-
-describe('banishmentOf', () => {
-  it('usa o papel revelado pela API ou, sem revelação, o que a tela já sabia com o aviso do segredo', () => {
-    const record = { revealedRole: 'FAITHFUL' } as RoundTableRecord;
-    expect(banishmentOf(ana, record)).toEqual({ player: ana, kind: 'BANISHED', role: 'FAITHFUL', roleHidden: false });
-    expect(banishmentOf(ana, { ...record, revealedRole: null })).toMatchObject({ role: 'TRAITOR', roleHidden: true });
   });
 });

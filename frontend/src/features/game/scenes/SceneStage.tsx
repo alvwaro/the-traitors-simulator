@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { momentEventsOf, renderEvent } from '../../../domain/events';
 import type { SimulationEventRecord } from '../../../domain/models';
@@ -15,6 +15,7 @@ import { FireStage } from './FireStage';
 import styles from './Stage.module.css';
 import { Subtitle } from './Subtitle';
 import { TableStage } from './TableStage';
+import { goTo, useSeen } from './viewport';
 
 /** O que a imagem de uma cena recebe: as linhas dela, até onde já foram contadas, e se acabou. */
 export interface PictureProps {
@@ -37,11 +38,12 @@ export function SceneStage() {
   if (!drama.scene) return null;
   const stage = <Stage key={drama.scene.kind} {...drama.scene} next={drama.next} />;
   if (drama.scene.cued) return stage;
-  // Quem desce lendo encontra a cena no fim da narrativa: a barra só aparece junto com ela.
+  // Quem desce lendo encontra a cena no fim da narrativa: a barra só aparece junto com ela e conta só as linhas dela.
+  const { told, lines } = drama.scene;
   return (
     <div>
       {stage}
-      {!drama.done && <StepBar step={drama.step} total={drama.total} next={drama.next} all={drama.all} />}
+      {!drama.done && <StepBar step={told.length} total={lines.length} next={drama.next} all={drama.all} />}
     </div>
   );
 }
@@ -68,26 +70,6 @@ function MorningPicture() {
 
 interface StageProps extends Omit<StagedScene, 'live'> {
   next: () => void;
-}
-
-/** Leva a tela até a cena, logo abaixo do topo do site (ele fica fixo, e a altura muda com a largura da janela). */
-function goTo(scene: HTMLElement | null) {
-  if (!scene) return;
-  const top = document.querySelector('header')?.offsetHeight ?? 0;
-  scene.style.scrollMarginTop = `${top + 6}px`;
-  scene.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-}
-
-/** A cena só se mexe a partir do instante em que aparece na tela: quem ainda está lendo o que vem antes não perde o começo. */
-function useSeen(ref: RefObject<HTMLElement | null>): boolean {
-  const [seen, setSeen] = useState(() => !('IntersectionObserver' in globalThis));
-  useEffect(() => {
-    if (seen || !ref.current) return;
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setSeen(true), { rootMargin: '0px 0px -35% 0px' });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [seen, ref]);
-  return seen;
 }
 
 /** A tela vai até a cena quando a história chega a ela (ou, se ela esperava no fim da narrativa, quando você a começa) e quando volta de uma pausa. */

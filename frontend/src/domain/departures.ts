@@ -5,12 +5,15 @@ import type { Player, SeasonHistory, SimulationEventRecord } from './models';
 export type AsOf = (player: Player, event: SimulationEventRecord) => Player;
 
 /**
- * O acontecimento que conta a saída de cada um (a frase começa por quem saiu, ver SimulationEngine no backend).
- * Na reta final o banimento não tem revelação de papel, mas a frase é a mesma.
+ * O acontecimento em que a mesa bane alguém (ver SimulationEngine.finishVote no backend). Na reta final não há
+ * revelação de papel, mas a frase é a mesma. As falas ficam de fora: qualquer um pode comentar um banimento.
  */
+export const tellsBanishment = ({ kind, text }: SimulationEventRecord): boolean => (kind === 'REVEAL' || kind === 'NARRATION') && text.includes('{user} foi banido(a)');
+
+/** O acontecimento que conta a saída de cada um (a frase começa por quem saiu, ver SimulationEngine no backend). */
 const TELLS_DEPARTURE: Partial<Record<PlayerStatus, (event: SimulationEventRecord) => boolean>> = {
   MURDERED: (e) => e.kind === 'MURDER',
-  BANISHED: (e) => e.text.includes('{user} foi banido(a)'),
+  BANISHED: tellsBanishment,
   WITHDRAWN: (e) => e.text.includes('{user} reuniu todos no salão e anunciou que vai deixar o castelo'),
 };
 

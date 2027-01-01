@@ -2,29 +2,43 @@ import { Portrait } from '../../../components/player/Portrait';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import type { PlayerRole, PlayerStatus } from '../../../domain/enums';
-import type { Player } from '../../../domain/models';
-import { cx } from '../../../lib/cx';
+import type { GameState, Player } from '../../../domain/models';
 import styles from './EliminationReveal.module.css';
 
-export type EliminationKind = Exclude<PlayerStatus, 'ACTIVE'>;
+/** O banimento tem a própria cena (ver scenes/BanishmentScene). */
+export type EliminationKind = Extract<PlayerStatus, 'MURDERED' | 'WITHDRAWN'>;
 
 export interface Elimination {
   player: Player;
   kind: EliminationKind;
   role: PlayerRole;
-  /** Reta final: saiu sem revelar o papel. */
-  roleHidden?: boolean;
 }
 
 const HEADLINE: Record<EliminationKind, (name: string) => string> = {
-  BANISHED: (name) => `${name} foi banido(a)`,
   MURDERED: (name) => `${name} foi assassinado(a)`,
   WITHDRAWN: (name) => `${name} deixou o castelo`,
 };
 
-/** A cena de saída de um jogador: banimento, assassinato ou desistência. */
+const FORMER_ROLE: Record<PlayerRole, { text: string; tone: string }> = {
+  TRAITOR: { text: 'Era um(a) Traidor(a)', tone: styles.traitor },
+  FAITHFUL: { text: 'Era um(a) Fiel', tone: styles.faithful },
+};
+
+/** O anúncio do papel de quem saiu, na cor dele (null: saiu sem revelar). */
+export function FormerRole({ role }: Readonly<{ role: PlayerRole | null }>) {
+  const { text, tone } = role ? FORMER_ROLE[role] : { text: 'Papel em segredo', tone: styles.secret };
+  return <p className={`${styles.role} ${tone}`}>{text}</p>;
+}
+
+/** Quem acabou de sair do jogo sem ser pela mesa. */
+export function newElimination(before: GameState, after: GameState): Elimination | null {
+  const known = new Set(before.eliminatedPlayers.map((p) => p.id));
+  const out = after.eliminatedPlayers.findLast((p) => !known.has(p.id));
+  return out?.status === 'MURDERED' || out?.status === 'WITHDRAWN' ? { player: out, kind: out.status, role: out.role } : null;
+}
+
+/** A saída de um jogador fora da mesa: assassinato ou desistência. */
 export function EliminationReveal({ elimination, onClose }: Readonly<{ elimination: Elimination | null; onClose: () => void }>) {
-  const traitor = elimination?.role === 'TRAITOR';
   return (
     <Modal
       open={!!elimination}
@@ -40,14 +54,7 @@ export function EliminationReveal({ elimination, onClose }: Readonly<{ eliminati
         <div className={styles.reveal}>
           <Portrait name={elimination.player.name} imageUrl={elimination.player.imageUrl} status={elimination.kind} size="xl" hideName />
           <p className={styles.headline}>{HEADLINE[elimination.kind](elimination.player.name)}</p>
-          {elimination.roleHidden ? (
-            <>
-              <p className={cx(styles.role, styles.secret)}>Papel em segredo</p>
-              <p className={styles.detail}>Saiu sem revelar se era Traidor(a) ou Fiel. A verdade só aparece no fim do jogo.</p>
-            </>
-          ) : (
-            <p className={cx(styles.role, traitor ? styles.traitor : styles.faithful)}>{traitor ? 'Era um(a) Traidor(a)' : 'Era um(a) Fiel'}</p>
-          )}
+          <FormerRole role={elimination.role} />
         </div>
       )}
     </Modal>

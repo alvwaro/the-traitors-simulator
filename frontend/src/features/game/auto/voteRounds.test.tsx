@@ -1,15 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Player, SimulationEventRecord } from '../../../domain/models';
+import type { SimulationEventRecord } from '../../../domain/models';
+import { burn, PEOPLE, told, vote } from '../../../test/table';
 import { EventFeed } from './EventFeed';
 
-const people = ['Ana', 'Bia', 'Caio', 'Davi', 'Eva'].map((name) => ({ id: name, name, imageUrl: null, status: 'ACTIVE' }) as unknown as Player);
-const byId = new Map(people.map((p) => [p.id, p]));
-
-let sequence = 0;
-const event = (kind: string, text: string, ...playerIds: string[]) =>
-  ({ id: `e${++sequence}`, dayId: 'd', phase: 'ROUND_TABLE', sequence, kind, tone: null, text, playerIds, isPrivate: false }) as unknown as SimulationEventRecord;
-const vote = (voter: string, target: string) => event('VOTE', '{user} votou em {user1}.', voter, target);
+const byId = new Map(PEOPLE.map((p) => [p.id, p]));
 
 /** Os quadros de votos da tela, de cima para baixo. */
 function boards(events: SimulationEventRecord[]) {
@@ -27,7 +22,7 @@ function boards(events: SimulationEventRecord[]) {
 const firstRound = () => [
   vote('Ana', 'Caio'),
   vote('Bia', 'Davi'),
-  event('BETRAYAL', '{user} votou no(a) aliado(a) {user1}.', 'Bia', 'Davi'),
+  told('BETRAYAL', '{user} votou no(a) aliado(a) {user1}.', 'Bia', 'Davi'),
   vote('Caio', 'Davi'),
   vote('Davi', 'Caio'),
   vote('Eva', 'Bia'),
@@ -44,8 +39,8 @@ describe('o quadro "Quem votou → Em quem"', () => {
   it('com empate: cada quadro diz a sua rodada, e a revotação não se mistura com a primeira', () => {
     const shown = boards([
       ...firstRound(),
-      event('ALLIANCE', '{user} e {user1} votaram juntos em {user2}, como tinham combinado.', 'Ana', 'Davi', 'Caio'),
-      event('NARRATION', 'Empate entre {user} e {user1}.', 'Caio', 'Davi'),
+      told('ALLIANCE', '{user} e {user1} votaram juntos em {user2}, como tinham combinado.', 'Ana', 'Davi', 'Caio'),
+      told('NARRATION', 'Empate entre {user} e {user1}.', 'Caio', 'Davi'),
       vote('Ana', 'Caio'),
       vote('Bia', 'Davi'),
       vote('Eva', 'Caio'),
@@ -56,8 +51,7 @@ describe('o quadro "Quem votou → Em quem"', () => {
   });
 
   it('na final, votar depois das escolhas no fogo não é revotação', () => {
-    const choice = (id: string) => event('VOTE', '{user} jogou no fogo: banir de novo.', id);
-    const shown = boards([choice('Ana'), choice('Bia'), choice('Caio'), vote('Ana', 'Caio'), vote('Bia', 'Caio'), vote('Caio', 'Ana')]);
+    const shown = boards([burn('Ana', false), burn('Bia', true), burn('Caio', false), vote('Ana', 'Caio'), vote('Bia', 'Caio'), vote('Caio', 'Ana')]);
     expect(shown.map((b) => b.title)).toEqual(['Escolhas no fogo', 'Votos']);
     expect(shown[0].score).toEqual([]);
   });

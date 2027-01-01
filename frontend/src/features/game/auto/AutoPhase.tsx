@@ -14,6 +14,7 @@ import { MeetingResult } from '../phases/TraitorsMeetingPhase';
 import { useShareConversations } from '../story/StoryContext';
 import { DramaControls } from '../drama/DramaControls';
 import { useDrama, useNarrative } from '../drama/DramaContext';
+import { ActStage } from '../scenes/ActStage';
 import { SceneStage } from '../scenes/SceneStage';
 import { EndgameFeed } from './EndgameFeed';
 import { EventFeed } from './EventFeed';
@@ -89,6 +90,7 @@ export function AutoPhase() {
         </>
       )}
       {simulated && !final && shown.length > 0 && <EventFeed events={shown} playersById={playersById} />}
+      <ActStage />
       {simulated && <DramaControls />}
     </>
   );

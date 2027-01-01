@@ -9,49 +9,24 @@ import { useAction } from '../../../hooks/useAction';
 import type { RoundTableInput } from '../../../services/api/PhaseService';
 import { ChestsOfChance } from '../chests/ChestsOfChance';
 import { OpenedChests } from '../chests/OpenedChests';
-import { EliminationReveal, type Elimination } from '../components/EliminationReveal';
 import { useGame } from '../context/GameContext';
 import { useShareVotes } from '../story/StoryContext';
-import { BanishmentPicker, banishmentOf, useBallot } from './shared/Banishment';
+import { BanishmentPicker, useBallot } from './shared/Banishment';
 import styles from './shared/Shared.module.css';
+import { TableCeremony, type Ceremony } from './shared/TableCeremony';
 import { BanishedRole } from '../components/BanishedRole';
 import { fireAndForget } from '../../../lib/async';
 
-/** Banimento registrado; `byChests`: os Baús do Acaso decidiram (a revelação espera os baús abrirem). */
-export type OnBanished = (elimination: Elimination, byChests: boolean) => void;
-
 export function RoundTablePhase() {
   const { today } = useGame();
-  const [revealed, setRevealed] = useState<Elimination | null>(null);
-  // Baús do Acaso: primeiro os baús abrem na tela, depois vem a revelação do banido.
-  const [afterChests, setAfterChests] = useState<Elimination | null>(null);
+  // A mesa que acabou de ser registrada: o resultado espera os votos e a saída serem contados.
+  const [ceremony, setCeremony] = useState<Ceremony | null>(null);
   const existing = today?.roundTables.find((t) => t.kind === 'REGULAR');
-
-  function chestsOpened() {
-    setRevealed(afterChests);
-    setAfterChests(null);
-  }
-
-  return (
-    <>
-      {existing ? (
-        <RoundTableResult record={existing} opening={!!afterChests} onOpened={chestsOpened} />
-      ) : (
-        <RoundTableForm onBanished={(e, byChests) => (byChests ? setAfterChests(e) : setRevealed(e))} />
-      )}
-      <EliminationReveal elimination={revealed} onClose={() => setRevealed(null)} />
-    </>
-  );
+  if (ceremony) return <TableCeremony {...ceremony} onDone={() => setCeremony(null)} />;
+  return existing ? <RoundTableResult record={existing} /> : <RoundTableForm onRegistered={setCeremony} />;
 }
 
-interface RoundTableResultProps {
-  record: RoundTableRecord;
-  /** Os baús acabaram de ser abertos: o resultado aparece depois da abertura. */
-  opening?: boolean;
-  onOpened?: () => void;
-}
-
-export function RoundTableResult({ record, opening = false, onOpened }: Readonly<RoundTableResultProps>) {
+export function RoundTableResult({ record }: Readonly<{ record: RoundTableRecord }>) {
   const { playersById } = useGame();
   const banished = record.banishedPlayerId ? playersById.get(record.banishedPlayerId) : undefined;
   const pardoned = record.pardonedPlayerId ? playersById.get(record.pardonedPlayerId) : undefined;
@@ -62,22 +37,20 @@ export function RoundTableResult({ record, opening = false, onOpened }: Readonly
 
   return (
     <div className={styles.formStack}>
-      {!opening && (
-        <div className={styles.result}>
-          <Portrait name={banished.name} imageUrl={banished.imageUrl} status="BANISHED" size="lg" hideName />
-          <div className={styles.resultText}>
-            <p className={styles.resultTitle}>{banished.name} foi banido(a)</p>
-            <p>
-              <BanishedRole player={banished} traitorClass={styles.traitorText} faithfulClass={styles.faithfulText} />
-            </p>
-            {result.counts.length > 0 && (
-              <p className={styles.resultMeta}>{result.counts.map(([id, n]) => `${playersById.get(id)?.name ?? '?'} ${n}`).join(' · ')}</p>
-            )}
-            {chests.length > 0 && <p className={styles.resultMeta}>O empate persistiu e o baú vazio decidiu.</p>}
-          </div>
+      <div className={styles.result}>
+        <Portrait name={banished.name} imageUrl={banished.imageUrl} status="BANISHED" size="lg" hideName />
+        <div className={styles.resultText}>
+          <p className={styles.resultTitle}>{banished.name} foi banido(a)</p>
+          <p>
+            <BanishedRole player={banished} traitorClass={styles.traitorText} faithfulClass={styles.faithfulText} />
+          </p>
+          {result.counts.length > 0 && (
+            <p className={styles.resultMeta}>{result.counts.map(([id, n]) => `${playersById.get(id)?.name ?? '?'} ${n}`).join(' · ')}</p>
+          )}
+          {chests.length > 0 && <p className={styles.resultMeta}>O empate persistiu e o baú vazio decidiu.</p>}
         </div>
-      )}
-      {chests.length > 0 && <OpenedChests chests={chests} opening={opening} onOpened={onOpened} />}
+      </div>
+      {chests.length > 0 && <OpenedChests chests={chests} />}
     </div>
   );
 }
@@ -98,7 +71,7 @@ function PardonResult({ pardoned, counts, chests }: Readonly<{ pardoned: Player;
   );
 }
 
-function RoundTableForm({ onBanished }: Readonly<{ onBanished: OnBanished }>) {
+function RoundTableForm({ onRegistered }: Readonly<{ onRegistered: (ceremony: Ceremony) => void }>) {
   const { state, seasonId, refresh } = useGame();
   const { phases } = useServices();
   const players = state.activePlayers;
@@ -108,11 +81,10 @@ function RoundTableForm({ onBanished }: Readonly<{ onBanished: OnBanished }>) {
 
   const save = useAction((input: RoundTableInput) => phases.roundTable(seasonId, input));
 
-  async function register(input: RoundTableInput, byChests: boolean): Promise<boolean> {
-    const target = players.find((p) => p.id === input.banishedPlayerId);
+  async function register(input: RoundTableInput): Promise<boolean> {
     const record = await save.run(input);
-    if (!record || !target) return false;
-    onBanished(banishmentOf(target, record), byChests);
+    if (!record) return false;
+    onRegistered({ record, seatedIds: players.map((p) => p.id), banished: players.find((p) => p.id === input.banishedPlayerId) });
     refresh();
     return true;
   }
@@ -128,7 +100,7 @@ function RoundTableForm({ onBanished }: Readonly<{ onBanished: OnBanished }>) {
             key={tied.map((p) => p.id).join('|')}
             tied={tied}
             pending={save.pending}
-            onOpen={(chests) => register({ banishedPlayerId: emptyChestOwner(chests) ?? '', votes: ballot.votes, chests, revealRole: ballot.revealRole }, true)}
+            onOpen={(chests) => register({ banishedPlayerId: emptyChestOwner(chests) ?? '', votes: ballot.votes, chests, revealRole: ballot.revealRole })}
           />
         )}
       />
@@ -139,7 +111,7 @@ function RoundTableForm({ onBanished }: Readonly<{ onBanished: OnBanished }>) {
             pending={save.pending}
             disabled={!banished}
             onClick={fireAndForget(async () => {
-              if (banished) await register({ banishedPlayerId: banished.id, votes: ballot.votes, revealRole: ballot.revealRole }, false);
+              if (banished) await register({ banishedPlayerId: banished.id, votes: ballot.votes, revealRole: ballot.revealRole });
             })}
           >
             {banished ? `Banir ${banished.name}` : 'Escolha quem será banido(a)'}

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DayHistory, GameState, Player, RoundTableRecord, SeasonHistory } from '../../domain/models';
 import { FakeApi, findSnapshot, fixtures, type Snapshot } from '../../test/fakeApi';
 import { renderApp, settled } from '../../test/render';
+import { leaving, passAct, scene } from '../../test/stage';
 import { whenFinalStarts } from './components/EndgameCall';
 
 type Moment = Snapshot & { state: { activePlayers: Player[]; day: number }; history: SeasonHistory };
@@ -124,10 +125,17 @@ describe('Mesa Final no modo manual', () => {
 
     const body = lastCall(api, /endgame-round-table$/)!.body as Body;
     expect(body).toMatchObject({ banishedPlayerId: last.id, revealRole: false });
-    // A revelação não entrega o papel; o resumo avisa que a mesa não soube.
-    expect(await screen.findByText('Papel em segredo')).toBeInTheDocument();
+    // A rodada é contada como nas simuladas: as escolhas no fogo, os votos e a saída, que não entrega o papel.
+    const summary = () => screen.queryByText(/não revelado à mesa/);
+    expect(await screen.findByRole('region', { name: 'O Fogo da Verdade' })).toBeInTheDocument();
+    await passAct(user);
+    expect(scene('A votação')).toBeInTheDocument();
+    await passAct(user);
+    await user.click(button('Pular'));
+    expect(within(leaving()!).getByText('Papel em segredo')).toBeInTheDocument();
+    expect(summary()).not.toBeInTheDocument();
     await user.click(button('Continuar'));
-    expect(screen.getByText(/não revelado à mesa/)).toBeInTheDocument();
+    expect(summary()).toBeInTheDocument();
     await art('Estilizar para o Instagram');
     expect(lastArt()).toContain('foi banido(a) na Mesa Final');
     expect(lastArt()).toContain('e saiu sem revelar o papel');
@@ -156,7 +164,9 @@ describe('Mesa Final no modo manual', () => {
     noVotes();
     await user.click(button('Encerrar o jogo'));
     expect((lastCall(api, /endgame-round-table$/)!.body as Body).revealRole).toBeUndefined();
-    await screen.findByText('Todos votaram para encerrar. Avance para a final.');
+    expect(await screen.findByRole('region', { name: 'O Fogo da Verdade' })).toBeInTheDocument();
+    await passAct(user);
+    expect(screen.getByText('Todos votaram para encerrar. Avance para a final.')).toBeInTheDocument();
 
     // Rodada unânime: quem ficou à mesa, sem o banido da rodada 1 e sem votos.
     noVotes();

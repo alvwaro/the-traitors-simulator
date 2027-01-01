@@ -5,6 +5,7 @@ import { Select } from '../../../../components/ui/Form';
 import type { Player } from '../../../../domain/models';
 import { drawVotes, keepRevoteRule, revoteVoters, tally, tiedIn } from '../../../../domain/votes';
 import { cx } from '../../../../lib/cx';
+import { joinNames } from '../../../../lib/text';
 import type { VoteDraft } from '../../../../services/api/PhaseService';
 import styles from './VoteBoard.module.css';
 
@@ -14,11 +15,7 @@ interface VoteBoardProps {
   onChange: (votes: VoteDraft[]) => void;
 }
 
-/** "Ana", "Ana e Bia", "Ana, Bia e Caio". */
-function names(list: readonly Player[]): string {
-  const all = list.map((p) => p.name);
-  return all.length > 1 ? `${all.slice(0, -1).join(', ')} e ${all.at(-1)}` : all.join('');
-}
+const names = (list: readonly Player[]) => joinNames(list.map((p) => p.name));
 
 /**
  * Quadro de votação: cada jogador escolhe em quem vota.

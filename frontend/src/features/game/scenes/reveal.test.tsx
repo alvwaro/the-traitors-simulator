@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { truthLines, truthOpening } from '@traitors/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ALAN, eventsFrom, nameOf, recorded, remark, retell, storyOf, type Recorded } from '../../../test/hosted';
-import { all, bar, counter, next, open, outOfSight, picture, scene, subtitle, watchingScroll } from '../../../test/stage';
+import { all, bar, counter, next, open, outOfSight, passActs, picture, scene, subtitle, watchingScroll } from '../../../test/stage';
 
 const FIRE = 'A revelação no Fogo da Verdade';
 const opening = /Unanimidade no Fogo da Verdade/;
@@ -24,6 +24,7 @@ describe('a revelação em volta do fogo', () => {
     const lines = linesOf(snapshot);
     const [ana, bia] = lines.slice(1, 3).map((e) => e.playerIds[0]);
     const { user } = await open(snapshot);
+    await passActs(user);
 
     // Antes de qualquer papel, todos em volta do fogo, e nenhum papel à vista.
     expect(counter()).toBe(`1 de ${lines.length}`);
@@ -81,6 +82,9 @@ describe('a revelação no fim da narrativa (sem o modo drama)', () => {
     await watchingScroll(async (scrollIntoView) => {
       const snapshot = endgame('automatic');
       const { user } = await open(snapshot);
+      // Só começa depois da última votação.
+      expect(screen.queryByRole('region', { name: FIRE })).not.toBeInTheDocument();
+      await passActs(user);
       // As rodadas já estão contadas em cima; a revelação não se repete na narrativa.
       expect(screen.getByText(/A última mesa redonda/, { selector: 'summary span' })).toBeInTheDocument();
       expect(screen.queryByText(/A revelação$/, { selector: 'summary span' })).not.toBeInTheDocument();
@@ -104,7 +108,8 @@ describe('a revelação no fim da narrativa (sem o modo drama)', () => {
 
   it('o fogo só acende quando a cena chega à tela', async () => {
     await outOfSight(async (appear) => {
-      await open(endgame('automatic'));
+      const { user } = await open(endgame('automatic'));
+      await passActs(user);
       expect(scene(FIRE)).toHaveClass('waiting');
       act(appear);
       expect(scene(FIRE)).not.toHaveClass('waiting');
@@ -113,17 +118,23 @@ describe('a revelação no fim da narrativa (sem o modo drama)', () => {
 });
 
 describe('a revelação no modo drama', () => {
-  it('"Mostrar tudo" conta as rodadas e para na primeira linha da cena: ninguém a perde', async () => {
+  it('"Mostrar tudo" para em cada votação, em cada saída e na primeira linha da cena: ninguém as perde', async () => {
     const snapshot = endgame('player');
     snapshot.state.season.drama = true;
-    const total = storyOf(snapshot).length;
-    const from = total - linesOf(snapshot).length;
     const { user } = await open(snapshot);
-    expect(counter()).toBe(`1 de ${total}`);
-    expect(screen.queryByRole('region', { name: FIRE })).not.toBeInTheDocument();
+    const total = Number(counter()!.replace('1 de ', ''));
+    const from = total - linesOf(snapshot).length;
+    const revealing = () => screen.queryByRole('region', { name: FIRE });
+    expect(revealing()).not.toBeInTheDocument();
 
     await watchingScroll(async (scrollIntoView) => {
-      await user.click(all());
+      let stops = 0;
+      for (; !revealing(); stops++) {
+        await user.click(all());
+        await passActs(user);
+      }
+      // A mesa do dia; duas vezes, as escolhas no fogo e a mesa que elas pediram; e o fogo que encerra o jogo.
+      expect(stops).toBe(6);
       expect(counter()).toBe(`${from + 1} de ${total}`);
       expect(subtitle(FIRE)).toHaveTextContent(opening);
       expect(scrollIntoView.mock.contexts).toContain(scene(FIRE));

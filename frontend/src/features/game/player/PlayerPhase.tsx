@@ -21,6 +21,7 @@ import { TowerPanel } from './panels/TowerPanel';
 import { FireOfTruthPanel, VotePanel } from './panels/VotePanels';
 import { DramaControls } from '../drama/DramaControls';
 import { useDrama, useNarrative } from '../drama/DramaContext';
+import { ActStage } from '../scenes/ActStage';
 import { SceneStage } from '../scenes/SceneStage';
 import type { OnResult } from './useDecision';
 import { RoleReveal, SpectatorBanner, YouCard } from './YouCard';
@@ -141,10 +142,11 @@ export function PlayerPhase() {
         prompt={!simulated && talk.length === 0 && !me.need ? promptOf(phase, me, special) : undefined}
       />
       {final && <SceneStage />}
+      <ActStage />
       <DramaControls />
     </>
   );
-  // No drama, quem saiu aparece na própria história, passo a passo (a cena de eliminação entregaria antes).
+  // No drama, quem morreu aparece na própria história, passo a passo (a cena de eliminação entregaria antes).
   const decision = me.need && !playing && DECISION_PANELS[me.need](me, drama ? noReveal : setRevealed);
   const conversation = (
     <>

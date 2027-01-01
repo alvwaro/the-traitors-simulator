@@ -302,9 +302,10 @@ describe('quem apresenta no meio da narrativa', () => {
     const snapshot = recorded('player', (s) => s.state.phase === 'ROUND_TABLE' && s.state.phaseSimulated && s.state.player?.need === 'REVOTE');
     snapshot.state.season.drama = true;
     retell(snapshot, (story) => [...eventsFrom(snapshot, [remark(snapshot, 'TABLE')]), ...story]);
-    const total = storyOf(snapshot).length;
+    const story = storyOf(snapshot);
     await open(snapshot);
-    expect(counter()).toBe(`2 de ${total}`);
+    // A votação inteira conta como um passo.
+    expect(counter()).toBe(`2 de ${story.length - story.filter((e) => e.kind === 'VOTE').length + 1}`);
     expect(screen.getByText('Alan Cumming', { selector: '.speaker' })).toBeInTheDocument();
   });
 

@@ -2,7 +2,7 @@ import { useServices } from '../../../app/services';
 import type { GameState, Player, PlayerView } from '../../../domain/models';
 import { useAction } from '../../../hooks/useAction';
 import type { HumanDecision } from '../../../services/api/SimulationService';
-import type { Elimination } from '../components/EliminationReveal';
+import { newElimination, type Elimination } from '../components/EliminationReveal';
 import { useGame } from '../context/GameContext';
 
 /** Quem saiu do jogo com a decisão (para a cena de eliminação). */
@@ -20,12 +20,6 @@ export function useDecision(onResult: OnResult) {
     refresh();
   }
   return { send, pending: run.pending };
-}
-
-function newElimination(before: GameState, after: GameState): Elimination | null {
-  const known = new Set(before.eliminatedPlayers.map((p) => p.id));
-  const out = after.eliminatedPlayers.filter((p) => !known.has(p.id)).at(-1);
-  return out && out.status !== 'ACTIVE' ? { player: out, kind: out.status, role: out.role, roleHidden: out.roleHidden } : null;
 }
 
 /** Todos que estão no jogo, menos você. */

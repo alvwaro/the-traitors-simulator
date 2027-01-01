@@ -11,22 +11,20 @@ import type { ChestDraft, EndgameRoundTableInput, VoteDraft } from '../../../ser
 import { ChestsOfChance } from '../chests/ChestsOfChance';
 import { OpenedChests } from '../chests/OpenedChests';
 import { BanishedRole } from '../components/BanishedRole';
-import { EliminationReveal, type Elimination } from '../components/EliminationReveal';
 import { useGame } from '../context/GameContext';
 import { useShareEndgameChoices, useShareVotes } from '../story/StoryContext';
-import type { OnBanished } from './RoundTablePhase';
-import { BanishmentPicker, banishmentOf, useBallot } from './shared/Banishment';
+import { BanishmentPicker, useBallot } from './shared/Banishment';
 import styles from './shared/Shared.module.css';
+import { TableCeremony, type Ceremony } from './shared/TableCeremony';
 import { fireAndForget } from '../../../lib/async';
 import { gameRng } from '../../../lib/random';
 
 /** Mesa final: rodadas de "encerrar ou banir de novo" até a unanimidade. */
 export function EndgameRoundTablePhase() {
   const { today, state } = useGame();
-  const [revealed, setRevealed] = useState<Elimination | null>(null);
-  // Baús do Acaso: primeiro os baús abrem na tela, depois vem a revelação do banido.
-  const [afterChests, setAfterChests] = useState<Elimination | null>(null);
-  const rounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
+  // A rodada que acabou de ser registrada: o resultado e a seguinte esperam os votos e a saída serem contados.
+  const [ceremony, setCeremony] = useState<Ceremony | null>(null);
+  const rounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME' && t.id !== ceremony?.record.id) ?? [];
   // Com dois, o jogo acaba sozinho: não há mais o que escolher.
   const lastTwo = state.activePlayers.length <= LAST_TWO;
   const finished = lastTwo || (rounds.at(-1)?.endgameVotes.every((v) => v.choice === 'END_GAME') ?? false);
@@ -34,22 +32,19 @@ export function EndgameRoundTablePhase() {
   const lastOut = rounds.findLast((r) => r.banishedPlayerId);
   const revealByDefault = !lastOut || lastOut.revealedRole !== null;
 
-  function chestsOpened() {
-    setRevealed(afterChests);
-    setAfterChests(null);
+  const told = rounds.map((r, i) => <EndgameRoundSummary key={r.id} record={r} index={i + 1} />);
+  if (ceremony) {
+    return (
+      <>
+        {told}
+        <TableCeremony {...ceremony} onDone={() => setCeremony(null)} />
+      </>
+    );
   }
 
   return (
     <>
-      {rounds.map((r, i) => (
-        <EndgameRoundSummary
-          key={r.id}
-          record={r}
-          index={i + 1}
-          opening={!!afterChests && i === rounds.length - 1 && r.banishedPlayerId === afterChests.player.id}
-          onOpened={chestsOpened}
-        />
-      ))}
+      {told}
       {finished ? (
         <p className={styles.news} style={{ marginTop: '1.2rem' }}>
           {lastTwo ? 'Restam só dois: o jogo acabou. Avance para a revelação final.' : 'Todos votaram para encerrar. Avance para a final.'}
@@ -60,10 +55,9 @@ export function EndgameRoundTablePhase() {
           key={rounds.length + 1}
           roundNumber={rounds.length + 1}
           revealByDefault={revealByDefault}
-          onBanished={(e, byChests) => (byChests ? setAfterChests(e) : setRevealed(e))}
+          onRegistered={setCeremony}
         />
       )}
-      <EliminationReveal elimination={revealed} onClose={() => setRevealed(null)} />
     </>
   );
 }
@@ -73,13 +67,10 @@ interface EndgameRoundSummaryProps {
   index: number;
   /** Dentro do bloco da etapa (o título do bloco já diz qual é). */
   inStage?: boolean;
-  /** Os baús desta rodada acabaram de ser abertos: o resultado aparece depois da abertura. */
-  opening?: boolean;
-  onOpened?: () => void;
 }
 
 /** Resultado de uma rodada (com os Baús do Acaso abertos, se o empate do banimento persistiu). */
-export function EndgameRoundSummary({ record, index, inStage = false, opening = false, onOpened }: Readonly<EndgameRoundSummaryProps>) {
+export function EndgameRoundSummary({ record, index, inStage = false }: Readonly<EndgameRoundSummaryProps>) {
   const { playersById, state } = useGame();
   const banished = record.banishedPlayerId ? playersById.get(record.banishedPlayerId) : undefined;
   const ends = record.endgameVotes.filter((v) => v.choice === 'END_GAME').length;
@@ -91,23 +82,21 @@ export function EndgameRoundSummary({ record, index, inStage = false, opening = 
 
   return (
     <div className={inStage ? styles.formStack : styles.section}>
-      {!opening && (
-        <div className={styles.result}>
-          {banished && <Portrait name={banished.name} imageUrl={banished.imageUrl} status="BANISHED" size="lg" hideName />}
-          <div className={styles.resultText}>
-            {title && <p className={styles.resultTitle}>{title}</p>}
-            {banished ? (
-              <p>
-                {banished.name} banido(a) · <BanishedRole player={banished} traitorClass={styles.traitorText} faithfulClass={styles.faithfulText} />
-              </p>
-            ) : (
-              <p className={styles.resultMeta}>Unanimidade: o jogo acabou.</p>
-            )}
-            {chests.length > 0 && <p className={styles.resultMeta}>O empate persistiu e o baú vazio decidiu.</p>}
-          </div>
+      <div className={styles.result}>
+        {banished && <Portrait name={banished.name} imageUrl={banished.imageUrl} status="BANISHED" size="lg" hideName />}
+        <div className={styles.resultText}>
+          {title && <p className={styles.resultTitle}>{title}</p>}
+          {banished ? (
+            <p>
+              {banished.name} banido(a) · <BanishedRole player={banished} traitorClass={styles.traitorText} faithfulClass={styles.faithfulText} />
+            </p>
+          ) : (
+            <p className={styles.resultMeta}>Unanimidade: o jogo acabou.</p>
+          )}
+          {chests.length > 0 && <p className={styles.resultMeta}>O empate persistiu e o baú vazio decidiu.</p>}
         </div>
-      )}
-      {chests.length > 0 && <OpenedChests chests={chests} opening={opening} onOpened={onOpened} />}
+      </div>
+      {chests.length > 0 && <OpenedChests chests={chests} />}
     </div>
   );
 }
@@ -116,13 +105,13 @@ interface EndgameRoundFormProps {
   roundNumber: number;
   /** Se quem sair revela o papel, até alguém mudar. */
   revealByDefault: boolean;
-  onBanished: OnBanished;
+  onRegistered: (ceremony: Ceremony) => void;
 }
 
 /** Sem banimento na rodada (ainda não, ou unânime por encerrar): a arte não mostra votos. */
 const NO_VOTES: VoteDraft[] = [];
 
-function EndgameRoundForm({ roundNumber, revealByDefault, onBanished }: Readonly<EndgameRoundFormProps>) {
+function EndgameRoundForm({ roundNumber, revealByDefault, onRegistered }: Readonly<EndgameRoundFormProps>) {
   const { state, seasonId, refresh } = useGame();
   const { phases } = useServices();
   const players = state.activePlayers;
@@ -161,8 +150,7 @@ function EndgameRoundForm({ roundNumber, revealByDefault, onBanished }: Readonly
       ...(needsBanishment && { revealRole: ballot.revealRole }),
     });
     if (!record) return false;
-    const banished = players.find((p) => p.id === record.banishedPlayerId);
-    if (banished) onBanished(banishmentOf(banished, record), !!chests);
+    onRegistered({ record, seatedIds: players.map((p) => p.id), banished: players.find((p) => p.id === record.banishedPlayerId) });
     setChoices({});
     ballot.reset();
     refresh();
