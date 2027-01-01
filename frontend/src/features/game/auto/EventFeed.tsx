@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Portrait } from "../../../components/player/Portrait";
 import { DaggerIcon, ShieldIcon } from "../../../components/ui/Icons";
+import { gatherBallots, scoresOf, type Ballot } from "../../../domain/ballots";
 import { renderEvent, type RenderedEvent } from "../../../domain/events";
 import type { Player, SimulationEventRecord } from "../../../domain/models";
 import type { ConversationPart } from "../../../domain/phrases";
@@ -13,7 +14,7 @@ import styles from "./Auto.module.css";
 
 type Block =
   | { kind: "single"; item: RenderedEvent }
-  | { kind: "votes"; items: RenderedEvent[] }
+  | { kind: "votes"; ballot: Ballot }
   | { kind: "host"; items: RenderedEvent[] }
   | { kind: "clash"; items: RenderedEvent[] };
 
@@ -56,16 +57,20 @@ function Divider({ label }: Readonly<{ label: string }>) {
   );
 }
 
-/** O que se junta num bloco só quando vem em seguida: os votos, as falas de quem apresenta e o bate-boca de um embate. */
-const GROUPED: Partial<Record<SimulationEventRecord["kind"], "votes" | "host" | "clash">> = {
-  VOTE: "votes",
+/** O que se junta num bloco só quando vem em seguida: as falas de quem apresenta e o bate-boca de um embate. */
+const GROUPED: Partial<Record<SimulationEventRecord["kind"], "host" | "clash">> = {
   HOST: "host",
   CLASH: "clash",
 };
 
-function toBlocks(items: RenderedEvent[]): Block[] {
+function toBlocks(items: readonly RenderedEvent[]): Block[] {
   const blocks: Block[] = [];
-  for (const item of items) {
+  for (const piece of gatherBallots(items)) {
+    if (piece.ballot) {
+      blocks.push({ kind: "votes", ballot: piece.ballot });
+      continue;
+    }
+    const { item } = piece;
     const last = blocks.at(-1);
     const kind = GROUPED[item.event.kind];
     if (!kind) blocks.push({ kind: "single", item });
@@ -202,39 +207,35 @@ function Single({ item }: Readonly<{ item: RenderedEvent }>) {
   }
 }
 
-/** Placar da votação: quantos votos cada um recebeu, do mais votado ao menos. */
-function tallyOf(items: RenderedEvent[]): { player: Player; votes: number }[] {
-  const counts = new Map<string, { player: Player; votes: number }>();
-  for (const { players } of items) {
-    const target = players[1];
-    if (!target) continue;
-    const entry = counts.get(target.id) ?? { player: target, votes: 0 };
-    entry.votes++;
-    counts.set(target.id, entry);
-  }
-  return [...counts.values()].sort((a, b) => b.votes - a.votes);
+const names = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+
+/** Com empate há dois quadros: o título diz de qual rodada é cada um. */
+function titleOf({ fire, tied, revoted }: Ballot): string {
+  if (fire) return "Escolhas no fogo";
+  if (tied.length > 0)
+    return `Revotação entre ${names.format(tied.map((p) => p.name))}`;
+  return revoted ? "Primeira votação" : "Votos";
 }
 
 /**
  * Votação em duas colunas lado a lado; cada uma mostra quem votou → em quem votou.
  * No Fogo da Verdade (sem alvo), a última coluna mostra a escolha.
  */
-function Votes({ items }: Readonly<{ items: RenderedEvent[] }>) {
-  const tally = tallyOf(items);
-  const fire = items.every(({ players }) => players.length < 2);
+function Votes({ ballot }: Readonly<{ ballot: Ballot }>) {
+  const { votes, fire } = ballot;
+  const items = votes.map(({ item }) => item);
+  const scores = scoresOf(votes);
   const half = Math.ceil(items.length / 2);
   const columns =
     items.length > 3 ? [items.slice(0, half), items.slice(half)] : [items];
   return (
     <div className={styles.votes}>
-      <h4 className={styles.votesTitle}>
-        {fire ? "Escolhas no fogo" : "Votos"}
-      </h4>
-      {tally.length > 0 && (
+      <h4 className={styles.votesTitle}>{titleOf(ballot)}</h4>
+      {scores.length > 0 && (
         <p className={styles.tally}>
-          {tally.map(({ player, votes }) => (
-            <span key={player.id} className={styles.tallyItem}>
-              {player.name} <strong>{votes}</strong>
+          {scores.map((score) => (
+            <span key={score.player.id} className={styles.tallyItem}>
+              {score.player.name} <strong>{score.votes}</strong>
             </span>
           ))}
         </p>
@@ -316,8 +317,30 @@ function choiceOf(parts: ConversationPart[]): string {
   return (after || text).replace(/.$/, "");
 }
 
-const firstOf = (block: Block): RenderedEvent =>
-  block.kind === "single" ? block.item : block.items[0];
+function firstOf(block: Block): RenderedEvent {
+  if (block.kind === "single") return block.item;
+  return block.kind === "votes" ? block.ballot.votes[0].item : block.items[0];
+}
+
+function BlockView({ block }: Readonly<{ block: Block }>) {
+  switch (block.kind) {
+    case "votes":
+      return (
+        <>
+          <Votes ballot={block.ballot} />
+          {toBlocks(block.ballot.votes.flatMap(({ notes }) => notes)).map((note) => (
+            <BlockView key={firstOf(note).event.id} block={note} />
+          ))}
+        </>
+      );
+    case "host":
+      return <HostSpeech items={block.items} />;
+    case "clash":
+      return <Clash items={block.items} />;
+    default:
+      return <Single item={block.item} />;
+  }
+}
 
 /** A narrativa de uma fase simulada, na ordem em que aconteceu (o X de quem saiu só aparece quando a saída é contada). */
 export function EventFeed({
@@ -332,17 +355,14 @@ export function EventFeed({
   let previous: Section | undefined;
   return (
     <section className={styles.feed}>
-      {blocks.map((block, i) => {
+      {blocks.map((block) => {
         const section = sectionOf(block, previous);
         const divider = previous !== undefined && section !== previous;
         previous = section;
         return (
-          <Fragment key={block.kind === "votes" ? `v${i}` : firstOf(block).event.id}>
+          <Fragment key={firstOf(block).event.id}>
             {divider && <Divider label={SECTION_LABEL[section]} />}
-            {block.kind === "votes" && <Votes items={block.items} />}
-            {block.kind === "host" && <HostSpeech items={block.items} />}
-            {block.kind === "clash" && <Clash items={block.items} />}
-            {block.kind === "single" && <Single item={block.item} />}
+            <BlockView block={block} />
           </Fragment>
         );
       })}

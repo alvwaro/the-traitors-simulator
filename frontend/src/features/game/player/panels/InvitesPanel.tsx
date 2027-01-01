@@ -30,7 +30,7 @@ export function InvitesPanel({ me }: Readonly<{ me: PlayerView }>) {
       <h3 className={styles.panelTitle}>{votes && !alliances ? 'Convite para votar junto' : 'Convites'}</h3>
       <p className={styles.panelHint}>
         {alliances && 'Cada aliança é um grupo à parte e secreto: você pode estar em quantas quiser, com gente diferente em cada. '}
-        {votes && 'Voto combinado: quem chamou vota no nome combinado e repara se você votar em outra pessoa. '}
+        {votes && 'Voto combinado: quem chamou promete votar nesse nome (quase sempre cumpre) e repara se você votar em outra pessoa. '}
         Recusar magoa quem chamou; ignorar também.
       </p>
       {me.invites.map((invite) => {
