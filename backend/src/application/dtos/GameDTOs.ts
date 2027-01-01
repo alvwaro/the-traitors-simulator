@@ -13,7 +13,7 @@ import {
 import { RelationshipProps, Standing } from '../../domain/simulation';
 import { EndgameChoice, GamePhase, PlayerRole, PlayerStatus } from '../../domain/enums';
 import { HumanAction } from '../../domain/simulation/humanActions';
-import type { RoomId } from '@traitors/shared';
+import type { RivalryMove, RoomId } from '@traitors/shared';
 
 export interface GameStateOutput {
   season: SeasonProps;
@@ -38,7 +38,7 @@ export interface GameStateOutput {
 }
 
 /** O que o jogador humano precisa decidir para a fase atual andar. */
-export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON';
+export type PlayerNeed = 'VOTE' | 'REVOTE' | 'FINAL_TABLE' | 'TOWER' | 'OFFER' | 'SEER' | 'SEER_ANNOUNCE' | 'MISSION' | 'FIRE_VOTE' | 'CHEST' | 'PARDON' | 'RIVALRY';
 
 /**
  * Um momento do dia nas temporadas simuladas (ver moments.ts): "Manhã no Castelo"..., o botão de seguir para a segunda
@@ -119,6 +119,11 @@ export interface PlayerView {
   chestPick: { total: number; taken: { chest: number; playerId: string }[] } | null;
   /** Poder do Perdão nas suas mãos: o mais votado, que você pode perdoar. */
   pardon: { targetId: string } | null;
+  /**
+   * Rivalidade Mortal, antes dos votos: os dois nomes em que eles vão cair, quantas falas você ainda tem, as que já
+   * usou e em quem declarou o voto. null sem embate (ou se alguém acalmou a mesa).
+   */
+  rivalry: { ids: string[]; playsLeft: number; used: RivalryMove[]; declaredId: string | null } | null;
   /** Hoje você tem o Poder do Perdão (ganhou nos espantalhos e a mesa ainda não aconteceu). */
   holdsPardon: boolean;
   /**
@@ -291,6 +296,14 @@ export interface InteractInput {
   subjectId?: string | null;
   /** Aliança: para qual das suas alianças chamar (null = uma aliança nova, só vocês dois). */
   allianceId?: string | null;
+}
+
+/** Rivalidade Mortal: o que o jogador diz (sobre qual dos dois nomes e, na troca, quem entra no lugar). */
+export interface RivalryInput {
+  seasonId: string;
+  move: RivalryMove;
+  targetId?: string | null;
+  swapId?: string | null;
 }
 
 /** Modo Jogador com cômodos: o cômodo aonde o jogador vai. */

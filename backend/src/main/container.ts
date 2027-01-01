@@ -75,6 +75,7 @@ import { NextMomentUseCase } from '../application/use-cases/simulation/NextMomen
 import { GetRelationshipsUseCase } from '../application/use-cases/simulation/GetRelationshipsUseCase';
 import { InteractUseCase } from '../application/use-cases/simulation/InteractUseCase';
 import { RegenerateRelationshipsUseCase } from '../application/use-cases/simulation/RegenerateRelationshipsUseCase';
+import { RivalryUseCase } from '../application/use-cases/simulation/RivalryUseCase';
 import { SimulatePhaseUseCase } from '../application/use-cases/simulation/SimulatePhaseUseCase';
 import { UpdateRelationshipUseCase } from '../application/use-cases/simulation/UpdateRelationshipUseCase';
 
@@ -212,6 +213,7 @@ export function buildContainer(overrides: ContainerOverrides = {}): Container {
       answerInvite: new AnswerInviteUseCase(uow),
       enterRoom: new EnterRoomUseCase(uow),
       nextMoment: new NextMomentUseCase(uow),
+      rivalry: new RivalryUseCase(uow),
       relationships: new GetRelationshipsUseCase(repos),
       updateRelationship: new UpdateRelationshipUseCase(uow),
       regenerate: new RegenerateRelationshipsUseCase(uow),

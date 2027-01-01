@@ -76,6 +76,11 @@ export function boldTaste(p: SimPlayer): number {
   return clamp((p.traits.aggression - 50) / 50 + (50 - p.traits.conformity) / 100, -1, 1.5);
 }
 
+/** Quanto alguém reage a uma afronta (temperamento e rancor): de 0,36 a 2,24. */
+export function heat(p: SimPlayer): number {
+  return (0.6 + p.traits.volatility / 100) * (0.6 + p.traits.grudge / 125);
+}
+
 /** Desconfiança natural (0,4 a 1,4): intuitivos e paranoicos estranham quem é bonzinho(a) demais. */
 export function wariness(p: SimPlayer): number {
   return 0.4 + (p.traits.insight + p.traits.paranoia) / 200;

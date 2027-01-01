@@ -102,7 +102,7 @@ export function runBanishmentVote(
   return { votes, banishedId: leaders[0] };
 }
 
-/** Primeira rodada: todos votam em qualquer um (menos em si). */
+/** Primeira rodada: todos votam em qualquer um (menos em si) ou, com `candidates`, só nesses nomes. */
 export function firstVoteRound(
   rng: Rng,
   matrix: RelationshipMatrix,
@@ -111,13 +111,14 @@ export function firstVoteRound(
   confessorId?: string,
   forced?: ReadonlyMap<string, string>,
   bias?: VoteBias,
+  candidates: readonly SimPlayer[] = players,
 ): SimVote[] {
   const pressure = publicSuspicion(matrix, players);
   // Voto já decidido (jogador, quem acusou na mesa), confissão (todos votam em quem confessou) ou o voto de cada um.
   const firstVote = (voter: SimPlayer) => {
     if (forced?.has(voter.id)) return players.find((p) => p.id === forced.get(voter.id));
     if (confessorId && voter.id !== confessorId) return players.find((p) => p.id === confessorId);
-    return castVote(rng, matrix, voter, players, pressure, chaos, bias);
+    return castVote(rng, matrix, voter, candidates, pressure, chaos, bias);
   };
   const votes: SimVote[] = [];
   for (const voter of players) {

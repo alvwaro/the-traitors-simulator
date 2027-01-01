@@ -226,7 +226,7 @@ describe('simulação automática e modo Jogador', () => {
       let tableChecked = false;
       // O jogador Fiel pode ser assassinado na primeira noite, antes de existir mesa: aí vale a próxima partida.
       for (let game = 0; game < 4 && !tableChecked; game++) {
-        const season = await createSeason(agent, 13, { mode: 'PLAYER', plan: { dynamics: dynamicsWith({ ROOMS: { moves: 2 } }) }, interactionLimit: 2, human: { name: `Eu ${i}`, imageUrl: null } });
+        const season = await createSeason(agent, 13, { mode: 'PLAYER', plan: { dynamics: dynamicsWith({ ROOMS: { moves: 2 }, RIVALRY: false }) }, interactionLimit: 2, human: { name: `Eu ${i}`, imageUrl: null } });
         ok(await agent.post(`/api/seasons/${season.id}/start`));
         await playAsHuman(agent, season.id, 11 + i * 17 + game, {
           forceTraitor,

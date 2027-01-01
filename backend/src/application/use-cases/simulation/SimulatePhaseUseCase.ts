@@ -4,15 +4,17 @@ import { GameStateOutput, HumanDecision, SimulateInput } from '../../dtos/GameDT
 import { Day, isEndgameDecided, Player, Season } from '../../../domain/entities';
 import { GamePhase, SeasonStatus, SimulationEventKind } from '../../../domain/enums';
 import { DomainError } from '../../../domain/errors/DomainError';
-import { gameRng, pausedAt, roomChatter, seededRng, SimulationEngine, SimulationFlags } from '../../../domain/simulation';
-import { hostOpening, presenterOf } from '../../services/hosting';
+import { gameRng, pausedAt, rivalryWaiting, seededRng, SimulationEngine, SimulationFlags } from '../../../domain/simulation';
+import { awayChatter } from '../../services/chatter';
+import { engineFor, libraryPhrases } from '../../services/engine';
+import { hostOpening } from '../../services/hosting';
 import { goTo, openingOf, ROOM_MOMENTS, secondPart, WatchedMoment } from '../../services/moments';
 import { momentTitle, openMoment, phaseProgress, specialNow } from '../../services/progress';
 import { buildPlayerView, roomsNow } from '../../services/playerView';
 import { SimulationState } from '../../services/simulation';
 import { loadActiveGame } from '../../services/gameGuards';
 import { readGameState } from '../../services/gameState';
-import { activeSim, appendPhaseEvents, ensureRelationships, moneyFormatter } from '../../services/simulation';
+import { activeSim, appendPhaseEvents, ensureRelationships } from '../../services/simulation';
 import { PhaseRecorders } from './strategies/PhaseSimulation';
 import { PHASE_SIMULATIONS } from './strategies/phases';
 import { simulationModeFor } from './strategies/SimulationMode';
@@ -94,23 +96,13 @@ export class SimulatePhaseUseCase implements IUseCase<SimulateInput, GameStateOu
 
     const free = !!watched && ROOM_MOMENTS.includes(watched.key);
     // Nos momentos livres só a chegada usa as falas da biblioteca.
-    const phrases = free && phase !== GamePhase.ARRIVAL ? [] : (await repos.phrases.findAll()).map((p) => p.toJSON()).sort((a, b) => a.id.localeCompare(b.id));
+    const phrases = free && phase !== GamePhase.ARRIVAL ? [] : await libraryPhrases(repos);
     // Missão, jantar e Círculo de Fogo com o jogador: sorteio com semente fixa, para cada resposta reproduzir o que já aconteceu.
     const special = specialNow(season, day.number, phase, state.players);
     const interactive = mode.playing && (phase === GamePhase.MISSION || !!special);
-    const engine = new SimulationEngine({
+    const engine = engineFor(season, day, state, flags, {
       rng: interactive ? seededRng(`${season.id}:${day.number}:${special?.toLowerCase() ?? 'mission'}`) : rng,
-      matrix: state.matrix,
-      everyone: state.sim,
-      activeIds: activeSim(state).map((p) => p.id),
       phrases,
-      money: moneyFormatter(season.currency),
-      day: day.number,
-      chaos: season.chaos / 100,
-      flags,
-      humanId: state.players.find((p) => p.isHuman)?.id,
-      dynamics: season.dynamics,
-      presenter: presenterOf(season),
     });
 
     if (watched && free) {
@@ -123,9 +115,12 @@ export class SimulatePhaseUseCase implements IUseCase<SimulateInput, GameStateOu
     if (!strategy) throw new DomainError('Não há o que simular neste momento');
     mode.prepare(engine, state.matrix, day, phase);
     if (fresh) {
-      // O que se falou nos cômodos longe do jogador no momento que acaba agora; e a fofoca anda.
-      if (season.dynamics.ROOMS && mode.playing) this.chatter(season, day.number, phase, state, flags, engine);
-      if (mode.playing && (phase === GamePhase.MISSION || phase === GamePhase.ROUND_TABLE)) engine.gossip();
+      // O que se falou nos cômodos longe do jogador no momento que acaba agora; e a fofoca anda (numa mesa que já
+      // começou com um embate, isso ficou para trás).
+      if (mode.playing && !(phase === GamePhase.ROUND_TABLE && rivalryWaiting(flags, day.number))) {
+        engine.narrator.events.push(...awayChatter(season, day.number, phase, state, flags));
+        if (phase === GamePhase.MISSION || phase === GamePhase.ROUND_TABLE) engine.gossip();
+      }
       if (mode.playing && phase === GamePhase.TRAITORS_MEETING && day.number === 1) engine.firstAlliances();
       await this.titleScene(repos, season, day, phase, state.players, engine);
     }
@@ -176,30 +171,4 @@ export class SimulatePhaseUseCase implements IUseCase<SimulateInput, GameStateOu
     const opened = (await repos.simulationEvents.findByDay(day.id)).some((e) => e.phase === phase && e.toJSON().kind === SimulationEventKind.MOMENT && e.toJSON().text === title.text);
     if (!opened) engine.narrator.events.push(title, ...hostOpening(season, day.number, key, special, players));
   }
-
-  /**
-   * Cômodos do castelo: conversas nos cômodos longe do jogador, no momento livre que acaba agora (depois da
-   * chegada, do café, da missão ou da mesa redonda). Sorteio com semente: a missão interativa, que roda de novo
-   * a cada resposta, vê sempre as mesmas conversas.
-   */
-  private chatter(season: Season, day: number, phase: GamePhase, state: SimulationState, flags: SimulationFlags, engine: SimulationEngine): void {
-    const moment = ROOM_MOMENT_ENDING[phase];
-    if (!moment) return;
-    const human = state.sim.find((p) => p.id === state.players.find((x) => x.isHuman)?.id);
-    if (!human) return;
-    const npcs = activeSim(state).filter((p) => p.id !== human.id);
-    const placement = roomsNow(season, day, moment, npcs);
-    const here = flags.human?.room;
-    const humanRoom = here?.day === day && here.phase === moment ? here.roomId : undefined;
-    const events = roomChatter({ rng: seededRng(`${season.id}:${day}:${phase}:chatter`), matrix: state.matrix, store: flags, placement, npcs, human, humanRoom });
-    engine.narrator.events.push(...events);
-  }
 }
-
-/** A simulação desta fase encerra o momento livre (com cômodos) de qual fase. */
-const ROOM_MOMENT_ENDING: Partial<Record<GamePhase, GamePhase>> = {
-  [GamePhase.TRAITOR_SELECTION]: GamePhase.ARRIVAL,
-  [GamePhase.MISSION]: GamePhase.MISSION,
-  [GamePhase.ROUND_TABLE]: GamePhase.ROUND_TABLE,
-  [GamePhase.TRAITORS_MEETING]: GamePhase.TRAITORS_MEETING,
-};

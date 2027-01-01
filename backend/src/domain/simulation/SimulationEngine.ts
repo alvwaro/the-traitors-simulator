@@ -9,6 +9,7 @@ import {
   openChests,
   originalTraitors,
   revoteVoters,
+  RIVALRY_MIN_PLAYERS,
   selectionScene,
   SHOULDER_TAP,
   tally,
@@ -48,6 +49,7 @@ import { HIDDEN_ROLE_TABLE, LAST_TWO } from '../rules';
 import type { RoomPlacement } from './rooms';
 import { roomChatter, Rumor, spreadGossip, tellHuman } from './gossip';
 import { Feud, formPacts, newFeud, pactTarget, VotePact } from './pacts';
+import { endRivalry, Rivalry, rivalryOf, rivalryWaiting, settleDeclaration, startRivalry } from './rivalry';
 
 type Tones = DialogueScene['tones'];
 
@@ -160,6 +162,8 @@ export interface SimulationFlags {
   arrivals?: { day: number; playerId: string }[];
   /** Inimizades mortais declaradas (quem jurou tirar quem do jogo). */
   feuds?: Feud[];
+  /** Rivalidade Mortal: o último embate que deixou a mesa redonda entre dois nomes. */
+  rivalry?: Rivalry;
 }
 
 /**
@@ -1044,6 +1048,39 @@ export class SimulationEngine {
   }
 
   /**
+   * Modo Jogador, numa noite de Rivalidade Mortal: a mesa abre antes do voto (o debate, o embate e os dois nomes),
+   * para o jogador ainda ter o que dizer. Nas outras noites, tudo acontece depois que ele vota (ver roundTable).
+   */
+  openTable(): void {
+    this.sitDown();
+    this.clash();
+  }
+
+  /** Sorteia se a mesa de hoje vai ficar entre dois nomes. */
+  rivalryTonight(): boolean {
+    const odds = (this.dynamics.RIVALRY?.chance ?? 0) / 100;
+    return odds > 0 && this.active.length >= RIVALRY_MIN_PLAYERS && chance(this.rng, odds);
+  }
+
+  /** O embate desta noite, com os votos ainda entre os dois nomes. */
+  private get rivalry(): Rivalry | undefined {
+    return rivalryOf(this.flags, this.day, this.active.map((p) => p.id));
+  }
+
+  /** Todos se sentam, a mesa lembra da votação de ontem e o debate começa. */
+  private sitDown(extraLines = 0): void {
+    this.say(SimulationEventKind.NARRATION, `As velas estão acesas. ${this.active.length} jogadores se sentam à mesa redonda.`);
+    this.stances.clear();
+    this.rememberLastVote();
+    this.talk(PhrasePhase.ROUND_TABLE, this.lines(extraLines), ROUND_TABLE_TONES);
+  }
+
+  private clash(): void {
+    const { rng, matrix, active: players, day, flags: store, humanId } = this;
+    this.narrator.events.push(...startRivalry({ rng, matrix, players, day, store, humanId, stances: this.savedStances() }));
+  }
+
+  /**
    * Mesa redonda: debate, votos e o banimento. Devolve null quando a mesa para pelo jogador (o voto na
    * revotação de um empate, o baú dele nos Baús do Acaso ou o Poder do Perdão nas mãos dele);
    * a próxima chamada, com a decisão, continua de onde parou.
@@ -1060,18 +1097,54 @@ export class SimulationEngine {
     } else if (pending) {
       result = this.resumeRevote(pending, human.voteTargetId);
     } else {
-      this.say(SimulationEventKind.NARRATION, `As velas estão acesas. ${this.active.length} jogadores se sentam à mesa redonda.`);
-      this.stances.clear();
-      this.rememberLastVote();
-      this.talk(PhrasePhase.ROUND_TABLE, this.lines(2), ROUND_TABLE_TONES);
+      this.hearTheTable();
       this.formTablePacts();
       result = this.banishmentVote({ table: 'ROUND_TABLE' }, undefined, this.humanVote(human.voteTargetId));
     }
     if (!result) return null;
-    this.declareFeud();
+    if (!this.settleRivalry(result)) this.declareFeud();
     if (result.banishedId) this.talk(PhrasePhase.ROUND_TABLE, 2, REACTION_TONES, { victim: this.byId.get(result.banishedId), aboutVictim: true });
     else this.talk(PhrasePhase.ROUND_TABLE, 2, REACTION_TONES);
     return result;
+  }
+
+  /** O debate de hoje. Com o jogador à mesa, o embate (se houver) já abriu a noite e ela continua de onde parou. */
+  private hearTheTable(): void {
+    const opened = rivalryWaiting(this.flags, this.day);
+    if (opened) this.restoreStances(opened.stances);
+    else {
+      const tonight = !this.active.some((p) => this.isHuman(p)) && this.rivalryTonight();
+      this.sitDown(tonight ? 0 : 2);
+      if (tonight) this.clash();
+    }
+    const { rivalry } = this;
+    if (rivalry) {
+      // Só os dois nomes importam agora: o que se disse de outras pessoas fica para outra noite.
+      for (const said of this.stances.values()) for (const id of said.keys()) if (!rivalry.ids.includes(id)) said.delete(id);
+    }
+    if (this.flags.rivalry?.day === this.day) this.flags.rivalry = { ...this.flags.rivalry, voted: true };
+  }
+
+  /** O que a mesa tira do embate depois da revelação. Devolve false quando não houve embate hoje. */
+  private settleRivalry({ votes, banishedId, pardonedId }: Banished): boolean {
+    const { rng, matrix, active, flags: store, humanId } = this;
+    if (store.rivalry?.day !== this.day || store.rivalry.calmed) return false;
+    const revealed = banishedId && !store.hiddenRoles?.includes(banishedId) ? this.byId.get(banishedId)! : null;
+    this.narrator.events.push(
+      ...settleDeclaration({ matrix, active, store, humanId }, votes),
+      ...endRivalry({ rng, matrix, active, store, humanId, revealed, pardoned: !!pardonedId }),
+    );
+    return true;
+  }
+
+  /** O que cada um disse na mesa, para guardar enquanto ela espera o jogador. */
+  private savedStances(): Record<string, Record<string, number>> {
+    return Object.fromEntries([...this.stances].map(([speaker, targets]) => [speaker, Object.fromEntries(targets)]));
+  }
+
+  private restoreStances(saved: Record<string, Record<string, number>>): void {
+    this.stances.clear();
+    for (const [speaker, targets] of Object.entries(saved)) this.stances.set(speaker, new Map(Object.entries(targets)));
   }
 
   /** Baús do Acaso desta mesa esperando o baú do jogador. */
@@ -1121,8 +1194,7 @@ export class SimulationEngine {
     const fire = this.flags.pendingFire?.day === this.day ? this.flags.pendingFire : undefined;
     if (fire) {
       delete this.flags.pendingFire;
-      this.stances.clear();
-      for (const [speaker, targets] of Object.entries(fire.stances)) this.stances.set(speaker, new Map(Object.entries(targets)));
+      this.restoreStances(fire.stances);
       const result = this.banishmentVote({ table: 'ENDGAME', round: fire.round, endgameVotes: fire.endgameVotes }, fire.confessorId, this.humanVote(human?.voteTargetId));
       if (!result) return rounds;
       rounds.push({ endgameVotes: fire.endgameVotes, ...result });
@@ -1181,7 +1253,7 @@ export class SimulationEngine {
           round,
           endgameVotes,
           confessorId: confessor?.id,
-          stances: Object.fromEntries([...this.stances].map(([k, v]) => [k, Object.fromEntries(v)])),
+          stances: this.savedStances(),
         };
         return rounds;
       }
@@ -1596,10 +1668,11 @@ export class SimulationEngine {
   /**
    * Antes dos votos, os combinados: quem tem um alvo forte junta quem confia nele. O combinado que o jogador
    * aceitou (convite antes da mesa) também conta. Quem assiste vê os combinados; o jogador, só os dele.
+   * Com a mesa entre dois nomes ninguém combina nada: de que lado cada um está, só os votos dizem.
    */
   private formTablePacts(): void {
     const feuds = this.flags.feuds ?? [];
-    this.pacts = formPacts(this.rng, this.matrix, this.active, this.humanId, feuds);
+    this.pacts = this.rivalry ? [] : formPacts(this.rng, this.matrix, this.active, this.humanId, feuds);
     const pledge = this.flags.human?.votePledge;
     const human = this.active.find((p) => this.isHuman(p));
     if (human && pledge?.day === this.day && this.active.some((p) => p.id === pledge.leaderId) && this.active.some((p) => p.id === pledge.targetId)) {
@@ -1697,7 +1770,7 @@ export class SimulationEngine {
 
   // ------------------------------------------------------------------ votação
 
-  /** Pontos extras no voto: o que cada um disse na mesa e a caça dos traidores ao jogador humano. */
+  /** Pontos extras no voto: o que cada um disse na mesa, o que o jogador conseguiu no embate e a caça dos traidores a ele(a). */
   private voteBias(): (voterId: string, targetId: string) => number {
     // Quem acusou na mesa tende a votar no acusado; quem defendeu, a poupar (com loucura, menos).
     // Traidores enxergam o jogador humano como a maior ameaça do castelo: pesam um pouco mais contra ele(a).
@@ -1706,7 +1779,9 @@ export class SimulationEngine {
     // Inimigo mortal: quem jurou alguém vota nele sempre que pode.
     const feuds = this.flags.feuds ?? [];
     const sworn = (voterId: string, targetId: string) => (feuds.some((f) => f.aId === voterId && f.bId === targetId) ? FEUD_VOTE : 0);
-    return (voterId, targetId) => (this.stances.get(voterId)?.get(targetId) ?? 0) * firmness + hunted(voterId, targetId) + sworn(voterId, targetId);
+    const swayed = this.rivalry?.sway ?? {};
+    return (voterId, targetId) =>
+      (this.stances.get(voterId)?.get(targetId) ?? 0) * firmness + hunted(voterId, targetId) + sworn(voterId, targetId) + (swayed[voterId]?.[targetId] ?? 0);
   }
 
   /** A maioria de quem acusou alguém em voz alta sustenta a acusação no voto, mesmo com loucura. */
@@ -1723,6 +1798,8 @@ export class SimulationEngine {
         if (chance(this.rng, keeps - this.chaos * 0.2)) decided.set(id, pact.targetId);
       }
     }
+    // No embate, o que cada um disse só pesa no voto: quem ouviu o jogador ainda pode mudar de ideia.
+    if (this.rivalry) return decided;
     for (const p of players) {
       const accusedId = this.accused(p.id);
       if (!decided.has(p.id) && !this.isHuman(p) && accusedId && players.some((o) => o.id === accusedId) && chance(this.rng, 0.8 - this.chaos * 0.3)) {
@@ -1746,7 +1823,9 @@ export class SimulationEngine {
     const players = [...this.active];
     const bias = this.voteBias();
     const decided = this.decidedVotes(players, confessorId, forced);
-    const votes = firstVoteRound(this.rng, this.matrix, players, this.chaos, confessorId, decided, bias);
+    const names = this.rivalry?.ids;
+    const candidates = names ? players.filter((p) => names.includes(p.id)) : players;
+    const votes = firstVoteRound(this.rng, this.matrix, players, this.chaos, confessorId, decided, bias, candidates);
     this.say(SimulationEventKind.NARRATION, 'Hora de votar. Um a um, os nomes são escritos e revelados.');
     this.narrateVotes(votes, 1, confessorId);
     this.settlePacts(votes);
@@ -1772,7 +1851,7 @@ export class SimulationEngine {
         tiedIds: leaders,
         votes,
         confessorId,
-        stances: Object.fromEntries([...this.stances].map(([k, v]) => [k, Object.fromEntries(v)])),
+        stances: this.savedStances(),
       };
       return null;
     }
@@ -1790,8 +1869,7 @@ export class SimulationEngine {
   /** Revotação de um empate com o voto do jogador (só entre os empatados). */
   private resumeRevote(pending: PendingRevote, humanVoteId?: string): Banished | null {
     delete this.flags.pendingRevote;
-    this.stances.clear();
-    for (const [speaker, targets] of Object.entries(pending.stances)) this.stances.set(speaker, new Map(Object.entries(targets)));
+    this.restoreStances(pending.stances);
     const players = [...this.active];
     const forced = this.humanId && humanVoteId && pending.tiedIds.includes(humanVoteId) ? new Map([[this.humanId, humanVoteId]]) : undefined;
     const decided = this.decidedVotes(players, pending.confessorId, forced);

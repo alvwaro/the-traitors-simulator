@@ -1,3 +1,4 @@
+import { RIVALRY_MOVES, rivalryTargets, type RivalryMove } from '@traitors/shared';
 import { pool } from '../src/infrastructure/database/connection';
 import { SUBJECT_ACTIONS } from '../src/domain/simulation/humanActions';
 import { Agent, ok } from './helpers';
@@ -26,6 +27,7 @@ export type View = {
   chestPick: { total: number; taken: { chest: number; playerId: string }[] } | null;
   pardon: { targetId: string } | null;
   rooms: { open: { id: string; count: number | null; voiceId: string | null }[]; currentId: string | null; hereIds: string[]; movesLeft: number } | null;
+  rivalry: { ids: string[]; playsLeft: number; used: RivalryMove[]; declaredId: string | null } | null;
 };
 export type State = { phase: string; day: number; phaseSimulated: boolean; activePlayers: Player[]; season: { status: string }; player: View | null };
 
@@ -50,6 +52,8 @@ export function decisionFor(s: State, me: View, pick: ReturnType<typeof picker>)
   }
   switch (me.need) {
     case 'VOTE':
+    // No embate, votar sem dizer nada também vale (é ficar em silêncio).
+    case 'RIVALRY':
     case 'FIRE_VOTE':
       return { voteTargetId: pick(others).id };
     case 'REVOTE':
@@ -74,6 +78,18 @@ export function decisionFor(s: State, me: View, pick: ReturnType<typeof picker>)
     default:
       return {};
   }
+}
+
+/** Rivalidade Mortal: uma fala que ainda não foi usada, sobre um dos dois nomes (e quem entra, na troca). */
+export function rivalryPlay(s: State, me: View, pick: ReturnType<typeof picker>): { move: RivalryMove; targetId?: string; swapId?: string } {
+  const { ids, used } = me.rivalry!;
+  const move = pick(RIVALRY_MOVES.filter((m) => !used.includes(m)));
+  const targets = rivalryTargets(move, ids, me.playerId);
+  return {
+    move,
+    ...(targets.length ? { targetId: pick(targets) } : {}),
+    ...(move === 'SWAP' ? { swapId: pick(s.activePlayers.filter((p) => p.id !== me.playerId && !ids.includes(p.id))).id } : {}),
+  };
 }
 
 /** Na torre: assassinar (na masmorra, só os condenados), pregar um caixão ou recrutar. */
@@ -122,6 +138,10 @@ export async function playAsHuman(agent: Agent, id: string, seed: number, option
     }
     if (me.pendingOffer || me.need) {
       if (me.need) seenNeeds.add(me.need);
+      if (me.need === 'RIVALRY') {
+        ok(await agent.post(`/api/seasons/${id}/rivalry`).send(rivalryPlay(s, me, pick)));
+        continue;
+      }
       const decision = decisionFor(s, me, pick);
       const answer = await agent.post(`/api/seasons/${id}/simulate`).send({ decision });
       // No ultimato, um fiel pode apontar sem saber o próprio Traidor que o chamou: escolhe outra pessoa.
