@@ -1,4 +1,17 @@
-import { arrivalScene, conclaveScene, gatesOpen, hostRemark, seededRng, selectionScene, SHOULDER_TAP, shuffle, type HostLine, type HostMoment } from '@traitors/shared';
+import {
+  arrivalScene,
+  conclaveScene,
+  gatesOpen,
+  hostRemark,
+  seededRng,
+  selectionScene,
+  SHOULDER_TAP,
+  shuffle,
+  truthLines,
+  truthOpening,
+  type HostLine,
+  type HostMoment,
+} from '@traitors/shared';
 import type { GamePhase, SimulationEventKind } from '../../../domain/enums';
 import type { DayHistory, GameState, HostProfile, SeasonHistory, SimulationEventRecord } from '../../../domain/models';
 
@@ -10,6 +23,9 @@ interface Situation {
   today: DayHistory;
   host: HostProfile;
 }
+
+/** A revelação final acontece com ou sem alguém na apresentação. */
+type Ending = Omit<Situation, 'host'> & { host: HostProfile | null };
 
 /** O prêmio como quem apresenta diz: sem os centavos. */
 function spokenPrize({ maxPrizePot, currency }: GameState['season']): string | null {
@@ -51,13 +67,20 @@ function finalTable(at: Situation): Told[] {
   return [remark(at, rounds ? 'FIRE' : 'LAST_TABLE', { turn: at.today.day.number + rounds })];
 }
 
-function finale(at: Situation): Told[] {
-  const winners = new Set(at.state.winners.map((w) => w.playerId));
-  const traitorWon = at.history.players.some((p) => winners.has(p.id) && p.role === 'TRAITOR');
-  return [remark(at, 'VERDICT'), ...(winners.size ? [remark(at, traitorWon ? 'TRAITORS_WIN' : 'FAITHFUL_WIN')] : [])];
+/** À volta do fogo: cada finalista diz quem é e, depois, o segredo de quem saiu sem revelar o papel. */
+function finale({ host, ...at }: Ending): Told[] {
+  const finalists = at.state.activePlayers;
+  if (!finalists.length) return [];
+  const roles = new Map(at.history.players.map((p) => [p.id, p.role]));
+  const banished = at.history.days
+    .flatMap((d) => d.roundTables)
+    .flatMap(({ kind, roleKeptSecret, banishedPlayerId: id }) => (roleKeptSecret && id ? [{ id, role: roles.get(id)!, early: kind === 'REGULAR' }] : []));
+  const say = (moment: HostMoment) => (host ? [remark({ ...at, host }, moment)] : []);
+  const traitorsWin = finalists.some((p) => p.role === 'TRAITOR');
+  return [truthOpening(finalists.length), ...say('VERDICT'), ...truthLines(finalists, banished), ...say(traitorsWin ? 'TRAITORS_WIN' : 'FAITHFUL_WIN')];
 }
 
-const SCENES: Record<GamePhase, (at: Situation) => Told[]> = {
+const SCENES: Record<Exclude<GamePhase, 'FINALE'>, (at: Situation) => Told[]> = {
   ARRIVAL: arrival,
   TRAITOR_SELECTION: selection,
   BREAKFAST: breakfast,
@@ -65,18 +88,23 @@ const SCENES: Record<GamePhase, (at: Situation) => Told[]> = {
   ROUND_TABLE: (at) => [remark(at, 'TABLE')],
   TRAITORS_MEETING: tower,
   ENDGAME_ROUND_TABLE: finalTable,
-  FINALE: finale,
 };
+
+function linesOf({ host, ...at }: Ending, phase: GamePhase): Told[] {
+  if (phase === 'FINALE') return finale({ ...at, host });
+  return host ? SCENES[phase]({ ...at, host }) : [];
+}
 
 /**
  * Temporada manual: nada é simulado, então o que quem apresenta diz na fase de agora é montado aqui, no formato dos
- * acontecimentos (e a tela conta do mesmo jeito). Sai só da temporada e do que já foi registrado: recarregar não muda nada.
+ * acontecimentos (e a tela conta do mesmo jeito), como também a revelação dos papéis no fim do jogo. Sai só da temporada e
+ * do que já foi registrado: recarregar não muda nada.
  */
 export function manualHostEvents(state: GameState, history: SeasonHistory): SimulationEventRecord[] {
   const { season, phase, day } = state;
   const today = history.days.find((d) => d.day.number === day);
-  if (season.mode !== 'MANUAL' || !season.host || !phase || !today) return [];
-  return SCENES[phase]({ state, history, today, host: season.host }).map(({ kind = 'HOST', ...line }, i) => ({
+  if (season.mode !== 'MANUAL' || !phase || !today) return [];
+  return linesOf({ state, history, today, host: season.host ?? null }, phase).map(({ kind = 'HOST', ...line }, i) => ({
     id: `${today.day.id}:${phase}:${i}`,
     seasonId: season.id,
     dayId: today.day.id,

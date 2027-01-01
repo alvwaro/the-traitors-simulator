@@ -1,28 +1,10 @@
 import { blindfoldCue } from '@traitors/shared';
 import { screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { DayHistory } from '../../../domain/models';
-import { FakeApi, type Snapshot } from '../../../test/fakeApi';
-import { ALAN, arrival, CLAUDIA, eventsFrom, nameOf, recorded, remark, retell, selection, todayOf, towerLines, type Recorded } from '../../../test/hosted';
-import { renderApp, settled } from '../../../test/render';
+import { ALAN, arrival, CLAUDIA, eventsFrom, nameOf, recorded, remark, retell, selection, storyOf, todayOf, towerLines, type Recorded } from '../../../test/hosted';
+import { all, bar, counter, next, open, picture, scene, subtitle, watchingScroll } from '../../../test/stage';
 
-async function open(snapshot: Snapshot, path = '') {
-  const api = new FakeApi();
-  api.snapshot = snapshot;
-  const view = renderApp(`/temporadas/${snapshot.details.id}${path}`, api);
-  await settled();
-  return { ...view, api };
-}
-
-const bar = () => screen.queryByRole('group', { name: 'Avançar na história' });
-const counter = () => bar()?.textContent?.match(/\d+ de \d+/)?.[0];
-const next = () => within(bar()!).getByRole('button', { name: 'Próximo' });
-const all = () => within(bar()!).getByRole('button', { name: 'Mostrar tudo' });
-const scene = (name: string) => screen.getByRole('region', { name });
-/** O quadro em cima da legenda (é desenho: não existe para o leitor de tela). */
-const picture = (name: string) => scene(name).querySelector<HTMLElement>('.picture')!;
-const subtitle = (name: string) => scene(name).querySelector<HTMLElement>('.subtitle')!;
-const storyOf = (s: Recorded) => todayOf(s).events.filter((e) => e.phase === s.state.phase && e.kind !== 'PLAYER' && e.kind !== 'REACTION');
 /** Quantas linhas até esta (contando ela). */
 const stepOf = (s: Recorded, test: (text: string) => boolean) => storyOf(s).findIndex((e) => test(e.text)) + 1;
 
@@ -134,18 +116,14 @@ describe('a chegada, com apresentador(a)', () => {
   });
 
   it('a tela vai até a cena quando ela começa, e não se mexe de uma fala para outra', async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
+    await watchingScroll(async (scrollIntoView) => {
       const { user } = await open(arrival('automatic'));
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView.mock.contexts[0]).toBe(scene(ARRIVAL));
       await user.click(next());
       await user.click(next());
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    } finally {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
+    });
   });
 });
 
@@ -251,16 +229,12 @@ describe('temporada manual com apresentador(a)', () => {
     for (const { name } of traitors) await user.click(screen.getByRole('button', { name: (label) => label.includes(name) }));
 
     api.snapshot = after;
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
+    await watchingScroll(async (scrollIntoView) => {
       await user.click(screen.getByRole('button', { name: 'Confirmar traidores' }));
       // O primeiro toque aparece sem mais nenhum clique, com a cena de volta à vista.
       await waitFor(() => expect(subtitle(TABLE)).toHaveTextContent(`Um toque no ombro: ${traitors[0].name} agora é Traidor(a).`));
       expect(scrollIntoView.mock.contexts).toContain(scene(TABLE));
-    } finally {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
+    });
     expect(screen.queryByRole('button', { name: 'Confirmar traidores' })).not.toBeInTheDocument();
     await user.click(all());
     expect(picture(TABLE)).toHaveClass('over');

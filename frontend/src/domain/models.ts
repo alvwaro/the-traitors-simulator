@@ -429,6 +429,8 @@ export interface RoundTableRecord {
   chests?: RoundTableChest[];
   notes: string | null;
   revealedRole: PlayerRole | null;
+  /** Saiu sem revelar o papel: continua marcado depois do fim, quando o papel já aparece (ausente em registros antigos). */
+  roleKeptSecret?: boolean;
   createdAt: string;
 }
 

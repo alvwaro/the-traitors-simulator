@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { GamePhase } from '../../../domain/enums';
 import { isTalk, momentEventsOf } from '../../../domain/events';
 import { FREE_MOMENTS } from '../../../domain/moments';
-import { introLength, openingLength } from '../../../domain/opening';
+import { introLength } from '../../../domain/scenes';
 import { publicDeathIn, type SpecialMoment } from '../../../domain/special';
 import type { Player, PlayerNeed, PlayerView, RoundTableRecord, SimulationEventRecord } from '../../../domain/models';
 import { AutoPhase, PhaseResult } from '../auto/AutoPhase';
@@ -20,8 +20,8 @@ import { TalkPanel } from './panels/TalkPanel';
 import { TowerPanel } from './panels/TowerPanel';
 import { FireOfTruthPanel, VotePanel } from './panels/VotePanels';
 import { DramaControls } from '../drama/DramaControls';
-import { storyPrefix, useDrama } from '../drama/DramaContext';
-import { OpeningStage } from '../host/OpeningStage';
+import { useDrama, useNarrative } from '../drama/DramaContext';
+import { SceneStage } from '../scenes/SceneStage';
 import type { OnResult } from './useDecision';
 import { RoleReveal, SpectatorBanner, YouCard } from './YouCard';
 import styles from './Player.module.css';
@@ -100,6 +100,9 @@ export function PlayerPhase() {
   const drama = useDrama();
   // Drama: enquanto a história do momento aparece aos poucos, o resultado e as escolhas esperam.
   const playing = !!drama && !drama.done;
+  const final = phase === 'ENDGAME_ROUND_TABLE';
+  // Na final, as suas conversas ficam na rodada em que aconteceram. O que está no palco não se repete na narrativa.
+  const shownStory = useNarrative(final ? events : story);
 
   if (me.spectator) {
     // A sua saída também é contada pela história: o aviso espera por ela (nos momentos seguintes, já é sabida).
@@ -121,15 +124,11 @@ export function PlayerPhase() {
   // No café e na chegada, primeiro a cena e só depois as conversas.
   const storyFirst = phase === 'BREAKFAST' || me.moment?.key === 'ARRIVAL';
   // À mesa, o que já aconteceu vem em cima (as rodadas da final, quem acabou de entrar); conversar e votar, juntos embaixo.
-  const final = phase === 'ENDGAME_ROUND_TABLE';
   const tableFirst = final || (phase === 'ROUND_TABLE' && (me.need === 'VOTE' || me.need === 'RIVALRY'));
   // A parede de fotos é da cena (chegada e café); nos cômodos não aparece.
   const wall = WALL_PHASES.includes(phase) && (!me.moment || me.moment.key === 'ARRIVAL' || me.moment.key === 'BREAKFAST');
-  const finalRounds = today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? [];
-  // Na final, as suas conversas ficam na rodada em que aconteceram.
-  const told = final ? events : story;
-  // A cena de abertura fica no palco; na narrativa, só o que vem depois dela.
-  const shownStory = (drama ? storyPrefix(told, drama.shown) : told).slice(openingLength(told, phase));
+  // Os baús de cada rodada esperam a história; quando a revelação começa, todas as rodadas já foram contadas.
+  const rounds = playing && !drama.scene ? NO_ROUNDS : (today?.roundTables.filter((t) => t.kind === 'ENDGAME') ?? NO_ROUNDS);
   // Quem apresenta abre o momento: a fala vem antes das conversas.
   const intro = storyFirst || tableFirst ? 0 : introLength(shownStory);
   const storyFeed = (
@@ -137,10 +136,11 @@ export function PlayerPhase() {
       <StoryFeed
         phase={phase}
         story={shownStory.slice(intro)}
-        rounds={playing ? NO_ROUNDS : finalRounds}
+        rounds={rounds}
         playersById={playersById}
         prompt={!simulated && talk.length === 0 && !me.need ? promptOf(phase, me, special) : undefined}
       />
+      {final && <SceneStage />}
       <DramaControls />
     </>
   );
@@ -156,7 +156,7 @@ export function PlayerPhase() {
   return (
     <>
       <YouCard me={me} phase={phase} />
-      <OpeningStage />
+      {!final && <SceneStage />}
 
       {phase === 'TRAITOR_SELECTION' && simulated && !playing && <RoleReveal me={me} playersById={playersById} />}
       {/* A parede de fotos (chegada e café) fica sempre no topo. */}

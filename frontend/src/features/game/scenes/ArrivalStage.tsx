@@ -3,10 +3,10 @@ import { Portrait } from '../../../components/player/Portrait';
 import type { SimulationEventRecord } from '../../../domain/models';
 import { cx } from '../../../lib/cx';
 import { useGame } from '../context/GameContext';
+import { Presenter } from '../host/Presenter';
 import styles from './Arrival.module.css';
 import { Castle, Gates } from './Castle';
 import { halfStep, perRow } from './crowd';
-import { Presenter } from './Presenter';
 import stage from './Stage.module.css';
 
 /** Mais gente que isso não cabe numa fila só. */

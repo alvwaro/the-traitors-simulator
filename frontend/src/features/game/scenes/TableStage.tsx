@@ -6,7 +6,7 @@ import type { SimulationEventRecord } from '../../../domain/models';
 import { useImageAvailable } from '../../../hooks/useImageAvailable';
 import { cx } from '../../../lib/cx';
 import { useGame } from '../context/GameContext';
-import { Presenter } from './Presenter';
+import { Presenter } from '../host/Presenter';
 import { seatedInFront, seatPlans, type SeatPlan } from './seats';
 import stage from './Stage.module.css';
 import styles from './Table.module.css';

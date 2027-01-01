@@ -2,11 +2,24 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { isTalk, momentEventsOf } from '../../../domain/events';
 import { momentOf } from '../../../domain/moments';
 import type { PlayerView, SimulationEventRecord } from '../../../domain/models';
-import { introLength, openingLength } from '../../../domain/opening';
+import { introLength, sceneOf, type SceneKind } from '../../../domain/scenes';
 import { useGame } from '../context/GameContext';
 import { useMoment } from '../context/MomentContext';
 
-/** O passo a passo de um momento: no modo drama, a história inteira; sem ele, só as cenas de quem apresenta. */
+/** A cena que está no palco. */
+export interface StagedScene {
+  kind: SceneKind;
+  /** Todas as linhas dela e as que já foram contadas. */
+  lines: SimulationEventRecord[];
+  told: SimulationEventRecord[];
+  ended: boolean;
+  /** A linha de agora é dela: a imagem e a legenda mudam sem sair do lugar. */
+  live: boolean;
+  /** A história leva até ela, e a tela vai junto. Senão, a cena espera no fim do que ainda há para ler. */
+  cued: boolean;
+}
+
+/** O passo a passo de um momento: no modo drama, a história inteira; sem ele, só as cenas. */
 export interface Drama {
   /** Quantos acontecimentos da história já apareceram. */
   shown: number;
@@ -17,8 +30,8 @@ export interface Drama {
   done: boolean;
   next: () => void;
   all: () => void;
-  /** A cena de abertura (a chegada ou a escolha dos Traidores), até onde já foi contada. */
-  opening: { told: SimulationEventRecord[]; ended: boolean } | null;
+  /** A cena do momento, a partir do instante em que ela começa. */
+  scene: StagedScene | null;
 }
 
 /** Os números do cabeçalho. */
@@ -57,7 +70,7 @@ const firstStep = (story: readonly SimulationEventRecord[]): number => Math.min(
 /**
  * Modo drama (temporada jogável com a opção ligada): os acontecimentos de cada momento aparecem um de cada vez,
  * e o jogador avança quando terminar de ler. O primeiro já aparece; as suas conversas aparecem na hora.
- * Com apresentador(a), a chegada e a escolha dos Traidores são sempre contadas assim, em qualquer temporada.
+ * As cenas são contadas assim em qualquer temporada, menos a do café: todo dia tem um, e sem o drama ela passa sozinha.
  */
 export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { seasonId, state, today } = useGame();
@@ -68,9 +81,14 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
   const since = moment?.since ?? 0;
   // Na temporada manual, os momentos livres são só as conversas (a cena ficou na primeira parte da fase).
   const story = useMemo(() => (phase && !manualFree ? momentEventsOf(today, phase, since).filter((e) => !isTalk(e)) : []), [today, phase, since, manualFree]);
-  const scene = openingLength(story, phase);
   const full = state.season.mode === 'PLAYER' && !!state.season.drama && !!phase && phase !== 'FINALE';
-  const total = full ? story.length : scene;
+  const scene = useMemo(() => {
+    const found = sceneOf(story, phase);
+    return full || found?.kind !== 'BREAKFAST' ? found : null;
+  }, [story, phase, full]);
+  // Sem o drama, o que veio antes da cena já está todo à vista: só as linhas dela contam como passos.
+  const before = full ? 0 : (scene?.from ?? 0);
+  const total = full ? story.length : (scene?.to ?? 0) - before;
   const key = `drama:${seasonId}:${state.day}:${phase}${moment ? `:${moment.key}` : ''}`;
   const [progress, setProgress] = useState(() => ({ key, seen: readSeen(key) }));
   // Outro momento: retoma o que já foi visto nele (sem piscar o progresso do anterior).
@@ -86,18 +104,30 @@ export function DramaProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const drama = useMemo<Drama | null>(() => {
     if (!full && !scene) return null;
-    const step = Math.min(total, Math.max(seen, scene ? 1 : firstStep(story)));
+    const step = Math.min(total, Math.max(seen, scene?.from === before ? 1 : firstStep(story)));
     const done = step >= total;
+    const told = before + step;
+    const started = !!scene && told > scene.from;
     return {
-      shown: done ? story.length : step,
+      shown: done ? story.length : told,
       step,
       total,
       done,
       next: () => go(step + 1),
-      all: () => go(total),
-      opening: scene ? { told: story.slice(0, Math.min(step, scene)), ended: step >= scene } : null,
+      // Uma cena que ainda vai começar não passa batida: "mostrar tudo" leva até ela.
+      all: () => go(scene && !started ? scene.from - before + 1 : total),
+      scene: started
+        ? {
+            kind: scene.kind,
+            lines: story.slice(scene.from, scene.to),
+            told: story.slice(scene.from, Math.min(told, scene.to)),
+            ended: told >= scene.to,
+            live: told <= scene.to,
+            cued: before === 0,
+          }
+        : null,
     };
-  }, [full, scene, story, seen, total, go]);
+  }, [full, scene, story, seen, before, total, go]);
 
   return <DramaContext.Provider value={drama}>{children}</DramaContext.Provider>;
 }
@@ -122,6 +152,16 @@ export function storyPrefix(events: readonly SimulationEventRecord[], shown: num
     left--;
   }
   return [...events];
+}
+
+/** O que a narrativa mostra agora: até onde o drama contou, sem as linhas que estão no palco. */
+export function useNarrative(events: readonly SimulationEventRecord[]): SimulationEventRecord[] {
+  const drama = useDrama();
+  return useMemo(() => {
+    if (!drama) return [...events];
+    const staged = new Set(drama.scene?.lines.map((e) => e.id));
+    return storyPrefix(events, drama.shown).filter((e) => !staged.has(e.id));
+  }, [drama, events]);
 }
 
 /**

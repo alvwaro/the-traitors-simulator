@@ -1,5 +1,6 @@
-import { blindfoldCue, type HostMoment } from '@traitors/shared';
+import { blindfoldCue, isTruthOpening, roleTold, type HostMoment } from '@traitors/shared';
 import { describe, expect, it } from 'vitest';
+import type { PlayerRole } from '../../../domain/enums';
 import { ALAN, recorded, remark, todayOf, type Recorded } from '../../../test/hosted';
 import { manualHostEvents } from './manualHost';
 
@@ -16,6 +17,7 @@ function momentsOf(s: Recorded, { victimId, turn }: { victimId?: string; turn?: 
 describe('as falas de quem apresenta na temporada manual', () => {
   it('só existem na manual, com alguém na apresentação e uma fase aberta', () => {
     expect(told(at('1:ARRIVAL:antes', null))).toEqual([]);
+    expect(told(at('2:BREAKFAST:antes', null))).toEqual([]);
     expect(told(at('setup'))).toEqual([]);
     expect(told(recorded('automatic', (s) => s.state.phase === 'ARRIVAL'))).toEqual([]);
   });
@@ -75,16 +77,51 @@ describe('as falas de quem apresenta na temporada manual', () => {
     expect(momentsOf(final, { turn: final.state.day! + 1 })).toEqual(['FIRE']);
   });
 
-  it('na final, o veredito e quem venceu', () => {
-    const s = at('final');
-    const traitor = s.history.players.find((p) => p.role === 'TRAITOR')!;
-    const faithful = s.history.players.find((p) => p.role === 'FAITHFUL')!;
-    const winning = (...ids: string[]) => {
-      s.state.winners = ids.map((playerId) => ({ playerId })) as never;
-      return momentsOf(s);
-    };
-    expect(winning()).toEqual(['VERDICT']);
-    expect(winning(faithful.id)).toEqual(['VERDICT', 'FAITHFUL_WIN']);
-    expect(winning(faithful.id, traitor.id)).toEqual(['VERDICT', 'TRAITORS_WIN']);
+});
+
+describe('a revelação dos papéis na final da temporada manual', () => {
+  /** A final gravada, com estes papéis para quem chegou até ela. */
+  function final(roles: PlayerRole[], host: Parameters<typeof recorded>[2] = ALAN): Recorded {
+    const s = at('final', host);
+    s.state.activePlayers = s.state.activePlayers.slice(0, roles.length).map((p, i) => ({ ...p, role: roles[i] }));
+    return s;
+  }
+  const kinds = (s: Recorded) => told(s).map((e) => e.kind);
+
+  it('abre o fogo, cada um diz quem é e quem apresenta comenta o veredito e quem venceu', () => {
+    const s = final(['FAITHFUL', 'TRAITOR', 'FAITHFUL']);
+    const events = told(s);
+    expect(kinds(s)).toEqual(['NARRATION', 'HOST', 'REVEAL', 'REVEAL', 'REVEAL', 'NARRATION', 'HOST']);
+    expect(isTruthOpening(events[0].text)).toBe(true);
+    expect(events.slice(2, 5).map((e) => e.playerIds[0])).toEqual(s.state.activePlayers.map((p) => p.id));
+    expect(events.slice(2, 5).map((e) => roleTold(e.text)?.role)).toEqual(['FAITHFUL', 'TRAITOR', 'FAITHFUL']);
+    expect(momentsOf(s).filter(Boolean)).toEqual(['VERDICT', 'TRAITORS_WIN']);
+    expect(momentsOf(final(['FAITHFUL', 'FAITHFUL'])).filter(Boolean)).toEqual(['VERDICT', 'FAITHFUL_WIN']);
+  });
+
+  it('sem ninguém na apresentação, a revelação acontece do mesmo jeito, só com a narração', () => {
+    expect(kinds(final(['FAITHFUL', 'TRAITOR'], null))).toEqual(['NARRATION', 'REVEAL', 'REVEAL', 'NARRATION']);
+  });
+
+  it('o segredo de quem saiu sem revelar o papel também é contado, e diz quando a pessoa saiu', () => {
+    const s = final(['FAITHFUL', 'FAITHFUL'], null);
+    const gone = s.history.players.filter((p) => !s.state.activePlayers.some((a) => a.id === p.id)).slice(0, 3);
+    const [early, late, known] = gone;
+    Object.assign(early, { role: 'TRAITOR' });
+    todayOf(s).roundTables = [
+      { kind: 'REGULAR', banishedPlayerId: early.id, roleKeptSecret: true },
+      { kind: 'ENDGAME', banishedPlayerId: late.id, roleKeptSecret: true },
+      { kind: 'ENDGAME', banishedPlayerId: known.id },
+      { kind: 'ENDGAME', banishedPlayerId: null, roleKeptSecret: true },
+    ] as never;
+    s.history.days = [todayOf(s)];
+    const secrets = told(s).filter((e) => e.text.startsWith('E a dúvida acaba'));
+    expect(secrets.map((e) => e.playerIds[0])).toEqual([early.id, late.id]);
+    expect(secrets[0].text).toContain('banido(a) sem revelar o papel, era Traidor(a)');
+    expect(secrets[1].text).toContain('banido(a) na reta final');
+  });
+
+  it('sem finalistas, não há o que revelar', () => {
+    expect(told(final([]))).toEqual([]);
   });
 });

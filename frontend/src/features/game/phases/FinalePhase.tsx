@@ -3,6 +3,7 @@ import { Portrait } from '../../../components/player/Portrait';
 import { cx } from '../../../lib/cx';
 import { formatMoney } from '../../../lib/format';
 import { useGame } from '../context/GameContext';
+import { RevealReplay } from '../scenes/RevealReplay';
 import styles from './shared/Shared.module.css';
 
 /** Revelação final: quem ficou com o prêmio. */
@@ -27,6 +28,7 @@ export function FinalePhase() {
       <p className={cx(styles.center, styles.muted)}>
         Prêmio total {formatMoney(state.prizePot, state.season.currency)} · <Link to={`/temporadas/${seasonId}/cronica`}>ver crônica</Link>
       </p>
+      <RevealReplay />
     </>
   );
 }
