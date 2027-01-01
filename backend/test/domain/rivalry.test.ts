@@ -510,6 +510,19 @@ describe('o jogador à mesa', () => {
     }
   });
 
+  it('o voto declarado também vale na revotação: quem troca de nome no desempate é cobrado', () => {
+    const { players, matrix, rivalry, flags } = neutralTables(1)[0];
+    const [x, y] = rivalry.ids;
+    rivalry.declaredId = x;
+    const settle = (revote: string) =>
+      settleDeclaration({ matrix, active: players, store: flags, humanId: ME }, [
+        { voterId: ME, targetId: x, round: 1 },
+        { voterId: ME, targetId: revote, round: 2 },
+      ]);
+    expect(settle(x)).toEqual([]);
+    expect(settle(y)).toEqual([expect.objectContaining({ kind: BETRAYAL, playerIds: [ME, x, y] })]);
+  });
+
   it('quem aceitou votar com o jogador em um dos dois nomes cumpre o combinado no embate', () => {
     let together = 0;
     const tables = neutralTables(40);

@@ -23,7 +23,7 @@ import {
 } from '@traitors/shared';
 import { EndgameChoice, GamePhase, HumanRole, PhrasePhase, PhraseTone, PlayerRole, ShieldReveal, SimulationEventKind } from '../enums';
 import { AllianceBook, AllianceGroup } from './alliances';
-import { ApproachMoment, approachHuman, LastTable } from './approaches';
+import { ApproachMoment, approachHuman, LastTable, namesWritten } from './approaches';
 import { surprises } from './chaos';
 import {
   acceptsRecruitment,
@@ -51,7 +51,7 @@ import { tokenList } from './tokens';
 import { HIDDEN_ROLE_TABLE, LAST_TWO } from '../rules';
 import type { RoomPlacement } from './rooms';
 import { roomChatter, Rumor, spreadGossip, tellHuman } from './gossip';
-import { Feud, formPacts, newFeud, pactTarget, VotePact } from './pacts';
+import { Feud, formPacts, keptVotes, newFeud, pactTarget, resent, settlePact, VotePact } from './pacts';
 import { endRivalry, Rivalry, rivalryOf, rivalryWaiting, settleDeclaration, startRivalry } from './rivalry';
 
 type Tones = DialogueScene['tones'];
@@ -250,6 +250,8 @@ export interface PendingRevote {
   endgameVotes?: { voterId: string; choice: EndgameChoice }[];
   /** O que cada um disse na mesa (pesa também na revotação). */
   stances: Record<string, Record<string, number>>;
+  /** Quem cumpriu um combinado na primeira rodada e em quem votou: repete o nome na revotação. */
+  pledged?: Record<string, string>;
 }
 
 /** Rodada da mesa final pronta para registrar. */
@@ -1299,9 +1301,10 @@ export class SimulationEngine {
     if (!table || table.day !== this.day - 1 || table.revealed === false) return;
     const banished = this.byId.get(table.banishedId);
     if (!banished) return;
-    const present = (id: string) => this.active.find((p) => p.id === id);
-    const voters = table.votes.filter((v) => v.targetId === banished.id).map((v) => present(v.voterId)).filter((p): p is SimPlayer => !!p);
-    const others = table.votes.filter((v) => v.targetId !== banished.id).map((v) => present(v.voterId)).filter((p): p is SimPlayer => !!p);
+    const seated = table.votes.map((v) => this.active.find((p) => p.id === v.voterId)).filter((p): p is SimPlayer => !!p);
+    const wroteBanished = (p: SimPlayer) => namesWritten(table, p.id).includes(banished.id);
+    const voters = seated.filter(wroteBanished);
+    const others = seated.filter((p) => !wroteBanished(p));
 
     if (!table.traitor) {
       // Fiel banido: quem gostava dele(a) vai atrás de quem votou.
@@ -1534,7 +1537,7 @@ export class SimulationEngine {
     }
 
     const wanted = choice.murderTargetId ? this.byId.get(choice.murderTargetId) : undefined;
-    const npcProposals = this.partnerProposals(partners, dungeon);
+    const npcProposals = this.partnerProposals(partners, dungeon, wanted);
     const proposals = [...npcProposals, ...(wanted ? [{ traitorId: human.id, targetId: wanted.id }] : [])];
     const tied = leadersOf(countVotes(proposals.map((p) => p.targetId)));
     const targetId = wanted && tied.includes(wanted.id) ? wanted.id : tied[0] ?? null;
@@ -1553,8 +1556,9 @@ export class SimulationEngine {
   /**
    * O que cada parceiro vota na torre. Quem foi convencido pelo jogador cumpre o combinado;
    * quem prometeu poupar alguém tira essa pessoa da lista. O combinado vale só para esta noite.
+   * `wanted`: em quem o jogador votou de verdade.
    */
-  private partnerProposals(partners: SimPlayer[], dungeon: string[]): { traitorId: string; targetId: string }[] {
+  private partnerProposals(partners: SimPlayer[], dungeon: string[], wanted?: SimPlayer): { traitorId: string; targetId: string }[] {
     const plan = this.flags.human?.tower?.day === this.day ? this.flags.human.tower : undefined;
     if (this.flags.human) delete this.flags.human.tower;
     const traitors = this.active.filter(isTraitor);
@@ -1565,7 +1569,7 @@ export class SimulationEngine {
       const pledged = plan?.pledges[partner.id];
       if (pledged && faithful.some((f) => f.id === pledged)) {
         proposals.push({ traitorId: partner.id, targetId: pledged });
-        this.say(SimulationEventKind.SECRET, '{user} cumpre o combinado com {user1} e vota em {user2}.', [partner, this.byId.get(this.humanId!)!, this.byId.get(pledged)!]);
+        this.settleTowerPledge(partner, this.byId.get(pledged)!, wanted);
         continue;
       }
       const spared = plan?.spares[partner.id] ?? [];
@@ -1581,9 +1585,26 @@ export class SimulationEngine {
           );
       if (!pick) continue;
       proposals.push({ traitorId: partner.id, targetId: pick.id });
-      this.say(SimulationEventKind.SECRET, spared.length ? '{user} poupa quem você pediu e sugere {user1}.' : '{user} sugere {user1}.', [partner, pick]);
+      const spares = spared.length > 0 && !spared.includes(pick.id);
+      this.say(SimulationEventKind.SECRET, spares ? '{user} poupa quem você pediu e sugere {user1}.' : '{user} sugere {user1}.', [partner, pick]);
     }
     return proposals;
+  }
+
+  /** O parceiro vota em quem o jogador pediu. Se o próprio jogador escolheu outro nome, foi ele quem furou o combinado. */
+  private settleTowerPledge(partner: SimPlayer, victim: SimPlayer, wanted?: SimPlayer): void {
+    const human = this.byId.get(this.humanId!)!;
+    if (!wanted || wanted === victim) {
+      this.say(SimulationEventKind.SECRET, '{user} cumpre o combinado com {user1} e vota em {user2}.', [partner, human, victim]);
+      return;
+    }
+    resent(this.matrix, partner, human);
+    this.say(
+      SimulationEventKind.SECRET,
+      '{user} vota em {user1}, como combinou com {user2}, e só então vê que {user2} escolheu {user3}. Não vai esquecer.',
+      [partner, victim, human, wanted],
+      PhraseTone.CONFLICT,
+    );
   }
 
   /**
@@ -1661,11 +1682,12 @@ export class SimulationEngine {
    * Com a mesa entre dois nomes ninguém combina nada: de que lado cada um está, só os votos dizem.
    */
   private formTablePacts(): void {
-    const feuds = this.flags.feuds ?? [];
-    this.pacts = this.rivalry ? [] : formPacts(this.rng, this.matrix, this.active, this.humanId, feuds);
-    const pledge = this.flags.human?.votePledge;
     const human = this.active.find((p) => this.isHuman(p));
-    if (human && pledge?.day === this.day && this.active.some((p) => p.id === pledge.leaderId) && this.active.some((p) => p.id === pledge.targetId)) {
+    const seated = (id: string) => this.active.some((p) => p.id === id);
+    const promise = this.flags.human?.votePledge;
+    const pledge = human && promise?.day === this.day && seated(promise.leaderId) && seated(promise.targetId) ? promise : undefined;
+    this.pacts = this.rivalry ? [] : formPacts(this.rng, this.matrix, this.active, this.humanId, this.flags.feuds ?? [], pledge?.leaderId);
+    if (pledge) {
       const leaderPact = this.pacts.find((p) => p.leaderId === pledge.leaderId && p.targetId === pledge.targetId);
       if (leaderPact) leaderPact.withHuman = true;
       else this.pacts = [...this.pacts.filter((p) => p.leaderId !== pledge.leaderId), { leaderId: pledge.leaderId, memberIds: [], targetId: pledge.targetId, withHuman: true }];
@@ -1710,33 +1732,10 @@ export class SimulationEngine {
     ].slice(-80);
   }
 
-  /** Depois dos votos: quem furou o combinado é notado (e o jogador também, se furou o dele). */
+  /** Depois dos votos, os combinados são cobrados: quem furou é notado por quem cumpriu. */
   private settlePacts(votes: readonly SimVote[]): void {
-    const voteOf = (id: string) => votes.find((v) => v.round === 1 && v.voterId === id)?.targetId;
-    for (const pact of this.pacts) {
-      const leader = this.byId.get(pact.leaderId)!;
-      const target = this.byId.get(pact.targetId)!;
-      if (!this.active.some((p) => p.id === leader.id)) continue;
-      for (const id of pact.memberIds) {
-        const member = this.byId.get(id)!;
-        const voted = voteOf(id);
-        if (!voted || voted === target.id) {
-          this.matrix.adjust(leader.id, id, { trust: 4, liking: 2 });
-          continue;
-        }
-        this.matrix.adjust(leader.id, id, { trust: -15, hatred: 10, liking: -6 }, 0.6 + leader.traits.grudge / 125);
-        this.narrator.line(SimulationEventKind.BETRAYAL, '{user} furou o combinado com {user1}: não votou em {user2}.', [member, leader, target], PhraseTone.CONFLICT, true);
-      }
-      const human = this.active.find((p) => this.isHuman(p));
-      if (!pact.withHuman || !human) continue;
-      if (voteOf(human.id) === target.id) {
-        this.matrix.adjust(leader.id, human.id, { trust: 6, liking: 4 });
-        this.narrator.line(SimulationEventKind.ALLIANCE, '{user} e {user1} votaram juntos em {user2}, como tinham combinado.', [leader, human, target], PhraseTone.ALLIANCE, true);
-      } else {
-        this.matrix.adjust(leader.id, human.id, { trust: -18, hatred: 10, liking: -6 }, 0.6 + leader.traits.grudge / 125);
-        this.narrator.line(SimulationEventKind.BETRAYAL, '{user} viu que {user1} não votou em {user2}, como tinham combinado. Não vai esquecer.', [leader, human, target], PhraseTone.CONFLICT, true);
-      }
-    }
+    const human = this.active.find((p) => this.isHuman(p));
+    for (const pact of this.pacts) this.narrator.events.push(...settlePact({ matrix: this.matrix, pact, votes, byId: this.byId, human }));
     this.pacts = [];
   }
 
@@ -1818,6 +1817,7 @@ export class SimulationEngine {
     const votes = firstVoteRound(this.rng, this.matrix, players, this.chaos, confessorId, decided, bias, candidates);
     this.say(SimulationEventKind.NARRATION, 'Hora de votar. Um a um, os nomes são escritos e revelados.');
     this.narrateVotes(votes, 1, confessorId);
+    const pledged = new Map(this.pacts.flatMap((pact) => keptVotes(pact, votes)));
     this.settlePacts(votes);
 
     const leaders = tally(votes, 1).leaders;
@@ -1828,9 +1828,10 @@ export class SimulationEngine {
       players.map((p) => p.id),
       leaders,
     );
+    const revote = () => this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, new Map([...decided, ...pledged]), bias), context);
     if (voters.length === 0) {
       this.say(SimulationEventKind.NARRATION, `Empate entre ${tokenList(tied.length)}: todos à mesa empataram e não sobra ninguém para votar de novo.`, tied);
-      return this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, decided, bias), context);
+      return revote();
     }
     this.say(SimulationEventKind.NARRATION, `Empate entre ${tokenList(tied.length)}. Cada um faz um último apelo antes da nova votação, só entre eles e sem o voto deles.`, tied);
     this.lastAppeals(tied);
@@ -1842,10 +1843,11 @@ export class SimulationEngine {
         votes,
         confessorId,
         stances: this.savedStances(),
+        pledged: Object.fromEntries(pledged),
       };
       return null;
     }
-    return this.finishRevote(revoteRound(this.rng, this.matrix, players, votes, leaders, this.chaos, decided, bias), context);
+    return revote();
   }
 
   /** O último apelo de cada empatado, antes da revotação (o jogador humano fala por conta própria). */
@@ -1861,7 +1863,8 @@ export class SimulationEngine {
     delete this.flags.pendingRevote;
     this.restoreStances(pending.stances);
     const players = [...this.active];
-    const forced = this.humanId && humanVoteId && pending.tiedIds.includes(humanVoteId) ? new Map([[this.humanId, humanVoteId]]) : undefined;
+    const forced = new Map(Object.entries(pending.pledged ?? {}));
+    if (this.humanId && humanVoteId && pending.tiedIds.includes(humanVoteId)) forced.set(this.humanId, humanVoteId);
     const decided = this.decidedVotes(players, pending.confessorId, forced);
     const context = { table: pending.table, round: pending.round, endgameVotes: pending.endgameVotes };
     return this.finishRevote(revoteRound(this.rng, this.matrix, players, pending.votes, pending.tiedIds, this.chaos, decided, this.voteBias()), context);
@@ -2068,12 +2071,7 @@ export class SimulationEngine {
       [banished],
     );
     this.social.coVoters(votes);
-    this.flags.lastTable = {
-      day: this.day,
-      banishedId,
-      traitor: isTraitor(banished),
-      votes: votes.filter((v) => v.round === 1).map(({ voterId, targetId }) => ({ voterId, targetId })),
-    };
+    this.rememberTable(banished, votes);
     this.remove(banishedId);
     this.social.reveal(banished, votes);
     this.judgeHuman(banished);
@@ -2090,16 +2088,16 @@ export class SimulationEngine {
     this.say(SimulationEventKind.SECRET, isTraitor(banished) ? 'Só quem assiste sabe: {user} era Traidor(a).' : 'Só quem assiste sabe: {user} era Fiel.', [banished]);
     this.social.coVoters(votes);
     this.flags.hiddenRoles = [...(this.flags.hiddenRoles ?? []), banished.id];
-    this.flags.lastTable = {
-      day: this.day,
-      banishedId: banished.id,
-      traitor: isTraitor(banished),
-      revealed: false,
-      votes: votes.filter((v) => v.round === 1).map(({ voterId, targetId }) => ({ voterId, targetId })),
-    };
+    this.rememberTable(banished, votes, false);
     this.remove(banished.id);
     this.lastWords(banished);
     return { votes, banishedId: banished.id, chests };
+  }
+
+  /** Guarda a mesa de hoje para as conversas de amanhã. `revealed`: a mesa soube o papel de quem saiu. */
+  private rememberTable(banished: SimPlayer, votes: readonly SimVote[], revealed = true): void {
+    const inRound = (round: number) => votes.filter((v) => v.round === round).map(({ voterId, targetId }) => ({ voterId, targetId }));
+    this.flags.lastTable = { day: this.day, banishedId: banished.id, traitor: isTraitor(banished), revealed, votes: inRound(1), revote: inRound(2) };
   }
 
   /** Compara o voto com o que o jogador disse na mesa: quem fala uma coisa e vota em outra é notado. */

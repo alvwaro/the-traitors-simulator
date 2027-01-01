@@ -464,24 +464,24 @@ export function endRivalry({ rng, matrix, active, store, humanId, revealed, pard
   return end(right ? DUEL_RIGHT : DUEL_WRONG, [winner, revealed]);
 }
 
-/** Quem declara um voto e escreve outro nome perde a confiança da mesa inteira; quem cumpre ganha um pouco dela. */
+/** Quem declara um voto e escreve outro nome (na votação ou na revotação) perde a confiança da mesa inteira; quem cumpre ganha um pouco dela. */
 export function settleDeclaration(
   { matrix, active, store, humanId }: Pick<RivalryEnding, 'matrix' | 'active' | 'store' | 'humanId'>,
   votes: readonly SimVote[],
 ): NarratedEvent[] {
   const declaredId = store.rivalry?.declaredId;
-  const vote = votes.find((v) => v.round === 1 && v.voterId === humanId);
+  const written = votes.filter((v) => v.voterId === humanId).map((v) => v.targetId);
   // Se foi o próprio jogador que saiu, não há mais o que cobrar dele.
-  if (!declaredId || !vote || !active.some((p) => p.id === humanId)) return [];
-  const kept = vote.targetId === declaredId;
-  for (const p of active) if (p.id !== humanId) matrix.adjust(p.id, humanId!, { trust: kept ? 2 : -8 });
-  if (kept) return [];
+  if (!declaredId || !written.length || !active.some((p) => p.id === humanId)) return [];
+  const other = written.find((id) => id !== declaredId);
+  for (const p of active) if (p.id !== humanId) matrix.adjust(p.id, humanId!, { trust: other ? -8 : 2 });
+  if (!other) return [];
   return [
     {
       kind: SimulationEventKind.BETRAYAL,
       tone: PhraseTone.CONFLICT,
       text: '{user} tinha declarado o voto em {user1} e escreveu o nome de {user2}. A mesa inteira viu.',
-      playerIds: [humanId!, declaredId, vote.targetId],
+      playerIds: [humanId!, declaredId, other],
     },
   ];
 }
