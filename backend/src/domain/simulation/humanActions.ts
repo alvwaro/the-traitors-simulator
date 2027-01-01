@@ -140,7 +140,7 @@ export interface HumanActionInput {
   subject?: SimPlayer;
   /** Quem está no lugar (todo o castelo, ou só os traidores na torre). */
   present: readonly SimPlayer[];
-  /** Todos os ativos (a torre precisa saber quem são os fiéis). */
+  /** Todos os ativos: a torre precisa saber quem são os fiéis, e o suspeito de alguém pode estar longe dali. */
   active: readonly SimPlayer[];
   action: HumanAction;
   phase: GamePhase;
@@ -664,7 +664,7 @@ function mood(matrix: RelationshipMatrix, target: SimPlayer, human: SimPlayer): 
 
 /** "Em quem você desconfia?": o personagem conta um nome, se confiar no jogador. Traidor mente. */
 function ask(input: HumanActionInput, reply: Reply): void {
-  const { matrix, target, human, present, rng } = input;
+  const { matrix, target, human, active, rng } = input;
   const pick = (bank: readonly string[]) => pickLine(rng, bank, momentOf(input.phase));
   const f = matrix.get(target.id, human.id);
   if (f.hatred > 60 || f.trust < 25) {
@@ -672,10 +672,10 @@ function ask(input: HumanActionInput, reply: Reply): void {
     return;
   }
   matrix.adjust(target.id, human.id, { liking: 2, trust: 2 });
-  const candidates = present.filter((p) => p.id !== target.id);
+  const candidates = active.filter((p) => p.id !== target.id);
   let named: SimPlayer | undefined;
   if (isTraitor(target)) {
-    const pressure = publicSuspicion(matrix, present);
+    const pressure = publicSuspicion(matrix, active);
     named = [...candidates].filter((p) => !isTraitor(p) || p.id === human.id).sort((a, b) => (pressure.get(b.id) ?? 0) - (pressure.get(a.id) ?? 0))[0];
   } else {
     named = [...candidates].sort((a, b) => matrix.get(target.id, a.id).trust - matrix.get(target.id, b.id).trust)[0];

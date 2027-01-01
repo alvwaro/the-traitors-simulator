@@ -479,3 +479,63 @@ describe('alianças', () => {
     if (room) expect(room.playerIds.every((id) => inRoom.some((p) => p.id === id))).toBe(true);
   });
 });
+
+describe('"De quem você suspeita?"', () => {
+  /** A sós com alguém (o segundo do elenco), com o resto do castelo em outro lugar. */
+  function askAlone(players: SimPlayer[], matrix: RelationshipMatrix, seed = 'pergunta') {
+    const [human, target] = players;
+    const events = performHumanAction({
+      rng: seededRng(seed),
+      matrix,
+      alliances: new AllianceBook(matrix, {}, players.map((p) => p.id)),
+      human,
+      target,
+      present: [human, target],
+      active: players,
+      action: 'ASK',
+      phase: GamePhase.MISSION,
+      day: 3,
+      memory: {},
+    });
+    const named = events.flatMap((e) => e.playerIds).filter((id) => id !== human.id && id !== target.id);
+    return { named: [...new Set(named)], answer: events.at(-1)! };
+  }
+
+  it('numa sala com uma pessoa só, ela cita de quem mais desconfia no castelo, mesmo que não esteja ali', () => {
+    const players = cast(7);
+    for (const seed of ['a', 'b', 'c', 'd', 'e']) {
+      const m = neutral(players);
+      m.set('p1', 'p4', { trust: 8 });
+      expect(askAlone(players, m, seed).named).toEqual(['p4']);
+    }
+  });
+
+  it('o jogador continua podendo ser citado, se for mesmo o mais suspeito', () => {
+    const players = cast(7);
+    const m = neutral(players);
+    m.set('p1', 'p0', { trust: 30 });
+    const { named, answer } = askAlone(players, m);
+    expect(named).toEqual([]);
+    expect(answer.tone).toBe(PhraseTone.SUSPICION);
+  });
+
+  it('o Traidor mente com quem o castelo inteiro já olha torto, e nunca entrega o parceiro', () => {
+    const players = cast(7).map((p, i) => (i === 1 || i === 5 ? { ...p, role: PlayerRole.TRAITOR } : p));
+    const m = neutral(players);
+    for (const { id } of players) {
+      if (id !== 'p5') m.set(id, 'p5', { trust: 5 });
+      if (id !== 'p4') m.set(id, 'p4', { trust: 15 });
+    }
+    expect(askAlone(players, m).named).toEqual(['p4']);
+  });
+
+  it('só a escolha olha para o castelo inteiro: quem está fora da sala não ouve nem muda de opinião', () => {
+    const players = cast(7);
+    const m = neutral(players);
+    m.set('p1', 'p4', { trust: 8 });
+    const opinions = () => players.slice(2).flatMap((p) => ['p0', 'p1'].map((about) => ({ ...m.get(p.id, about) })));
+    const before = opinions();
+    askAlone(players, m);
+    expect(opinions()).toEqual(before);
+  });
+});
