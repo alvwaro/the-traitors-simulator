@@ -13,7 +13,10 @@ import {
   selectionScene,
   SHOULDER_TAP,
   tally,
+  truthLines,
+  truthOpening,
   type ChestLike,
+  type FinaleLine,
   type HostLine,
   type HostMoment,
   type SeasonDynamics,
@@ -1203,8 +1206,6 @@ export class SimulationEngine {
     }
     for (let round = firstRound; ; round++) {
       if (this.active.length <= LAST_TWO) {
-        const left = this.active.length === 1 ? 'Só resta uma pessoa' : 'Restam só dois';
-        this.say(SimulationEventKind.NARRATION, `Fim do jogo. ${left}: não há mais o que escolher, e o fogo se apaga. Hora de revelar quem é quem.`);
         this.finalReveal();
         return rounds;
       }
@@ -1239,7 +1240,6 @@ export class SimulationEngine {
       }
 
       if (endgameVotes.every((v) => v.choice === EndgameChoice.END_GAME)) {
-        this.say(SimulationEventKind.NARRATION, 'Unanimidade no Fogo da Verdade. O jogo acabou: hora de revelar quem é quem.');
         this.finalReveal();
         rounds.push({ endgameVotes, votes: [], banishedId: null });
         return rounds;
@@ -1279,24 +1279,14 @@ export class SimulationEngine {
     return endgameChoice(this.rng, this.matrix, p, this.active, round, this.chaos);
   }
 
-  /** Fim do jogo: os finalistas mostram quem são, e os banidos da reta final têm o papel revelado. */
+  /** Fim do jogo: os finalistas mostram quem são, e os banidos da reta final têm o papel revelado (as linhas: ver finale.ts no shared). */
   private finalReveal(): void {
+    const tell = (line: FinaleLine) => this.say(line.kind, line.text, line.playerIds.map((id) => this.byId.get(id)!));
+    tell(truthOpening(this.active.length));
     this.remark('VERDICT');
-    for (const p of this.active) {
-      this.say(SimulationEventKind.REVEAL, isTraitor(p) ? '{user} revela: "Eu sou Traidor(a)."' : '{user} revela: "Eu sou Fiel."', [p]);
-    }
-    for (const id of this.flags.hiddenRoles ?? []) {
-      const p = this.byId.get(id);
-      if (p) this.say(SimulationEventKind.REVEAL, isTraitor(p) ? 'E a dúvida acaba: {user}, banido(a) na reta final, era Traidor(a).' : 'E a dúvida acaba: {user}, banido(a) na reta final, era Fiel.', [p]);
-    }
-    const traitors = this.active.filter(isTraitor);
-    let outcome = 'Só Fiéis à volta do fogo: o prêmio é dividido entre eles.';
-    if (traitors.length) {
-      const who = traitors.length > 1 ? 'Traidores chegaram' : 'Um(a) Traidor(a) chegou';
-      outcome = `${who} ao fim sem ser descoberto(a): o prêmio inteiro vai para a torre.`;
-    }
-    this.say(SimulationEventKind.NARRATION, outcome);
-    this.remark(traitors.length ? 'TRAITORS_WIN' : 'FAITHFUL_WIN');
+    const banished = (this.flags.hiddenRoles ?? []).map((id) => this.byId.get(id)).filter((p): p is SimPlayer => !!p);
+    for (const line of truthLines(this.active, banished)) tell(line);
+    this.remark(this.active.some(isTraitor) ? 'TRAITORS_WIN' : 'FAITHFUL_WIN');
   }
 
   /**

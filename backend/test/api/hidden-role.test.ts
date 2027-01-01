@@ -3,7 +3,7 @@ import { Agent, createSeason, ok, signUp } from '../helpers';
 
 type Player = { id: string; name: string; role: string; status: string; roleHidden?: boolean };
 type State = { phase: string; day: number; activePlayers: Player[]; eliminatedPlayers: Player[] };
-type Table = { kind: string; banishedPlayerId: string | null; revealedRole: string | null };
+type Table = { kind: string; banishedPlayerId: string | null; revealedRole: string | null; roleKeptSecret?: boolean };
 type History = { players: Player[]; days: { roundTables: Table[] }[] };
 
 const state = async (agent: Agent, id: string) => ok<State>(await agent.get(`/api/seasons/${id}/state`));
@@ -76,7 +76,9 @@ describe('banimento sem revelar o papel (temporada manual)', () => {
     ok(await post({ endgameVotes: choices([first, ...rest.slice(1)], null) }), 201);
     expect(ok<State>(await agent.post(`/api/seasons/${id}/advance`)).phase).toBe('FINALE');
     const h = await history(agent, id);
-    expect(tables(h).find((t) => t.banishedPlayerId === out.id)!.revealedRole).toBe(out.role);
+    // O papel já aparece, mas o registro ainda diz que ele(a) saiu em segredo (a cena da revelação final conta isso).
+    expect(tables(h).find((t) => t.banishedPlayerId === out.id)).toMatchObject({ revealedRole: out.role, roleKeptSecret: true });
+    expect(tables(h).filter((t) => t.roleKeptSecret)).toHaveLength(1);
     expect(playerIn(h, out.id).roleHidden).toBeUndefined();
   });
 });

@@ -206,6 +206,8 @@ export interface RegisterRoundTableInput {
 export interface RoundTableOutput extends RoundTableProps {
   /** Papel revelado do banido (null quando ninguém saiu ou quando ele saiu sem revelar). */
   revealedRole: PlayerRole | null;
+  /** Saiu sem revelar o papel: continua marcado depois do fim, quando o papel já aparece. */
+  roleKeptSecret?: boolean;
 }
 
 export interface RegisterTraitorsMeetingInput {
